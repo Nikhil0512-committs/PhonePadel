@@ -229,14 +229,14 @@ export class ScreenPeerLink {
 
   /**
    * Sends a PeerDataMessage using the optimal channel:
-   * - `host_snap`: unreliable UDP only, dropped on congestion (zero bufferbloat).
+   * - `host_snap`: prefer the fast channel, relay when direct transport is unavailable.
    * - `guest_swing`: redundant fast-path (UDP `match_fast` + reliable `match_ctrl`).
    * - `guest_move`: ordered control channel for both press and release.
    * - Falls back transparently to WS `peer_relay` if P2P DataChannel isn't open.
    */
   send(message: PeerDataMessage, allowWsFallback = true): void {
     if (this.pc && ['disconnected','failed'].includes(this.pc.connectionState)) {
-      if (allowWsFallback && message.type !== 'host_snap') this.cb.sendSignal({ type: 'peer_relay', payload: message });
+      if (allowWsFallback) this.cb.sendSignal({ type: 'peer_relay', payload: message });
       return;
     }
     const fastOpen = this.fast?.readyState === 'open';
@@ -252,7 +252,9 @@ export class ScreenPeerLink {
             }
             return;
           }
-          return; // Never send 20 Hz drift snapshots over TCP/WS fallback!
+          // Keep the reliable control channel free for shots and state.
+          if(allowWsFallback) this.cb.sendSignal({type:'peer_relay',payload:message});
+          return;
         }
 
         if (message.type === 'peer_ping' || message.type === 'peer_pong') {
@@ -275,7 +277,7 @@ export class ScreenPeerLink {
       }
     }
 
-    if (allowWsFallback && message.type !== 'host_snap') {
+    if (allowWsFallback) {
       this.cb.sendSignal({ type: 'peer_relay', payload: message });
     }
   }

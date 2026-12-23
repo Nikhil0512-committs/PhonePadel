@@ -358,6 +358,7 @@ export interface HostBallEventMessage {
 export interface HostSnapMessage {
   energy?: [number,number];
   type: 'host_snap';
+  sampledAt?: number;
   seq: number;
   rallyId: number;
   ballFlightId: number;
@@ -628,7 +629,7 @@ function validateMotionSample(v: unknown): v is MotionSample {
   return true;
 }
 
-function validateCalibration(v: unknown): v is CalibrationData {
+export function validateCalibration(v: unknown): v is CalibrationData {
   if (!isRecord(v)) return false;
   if (
     !HANDEDNESS.has(v.hand as Handedness) ||
@@ -1425,6 +1426,7 @@ export function validatePeerDataMessage(raw: unknown): ValidationResult<PeerData
         ok: true,
         value: {
           type: 'host_snap',
+          ...(isNumInRange(raw.sampledAt,0,Number.MAX_SAFE_INTEGER)?{sampledAt:raw.sampledAt}:{}),
           seq: Math.floor(raw.seq),
           rallyId: Math.floor(raw.rallyId),
           ballFlightId: Math.floor(raw.ballFlightId),

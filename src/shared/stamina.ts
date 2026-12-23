@@ -40,7 +40,7 @@ export class Stamina {
     this.remaining=Math.max(0,this.remaining-effort);
     // Part of the work accumulates over the game, even across short rallies.
     this.ceiling=Math.max(this.max*.68,this.ceiling-effort*.18);
-    this.restBudget=this.character==='mira'?13.2:11;
+    this.restBudget=this.max*(this.character==='mira'?.132:.11);
   }
 
   contact(power:number,shot?:ShotType,sweet=false) {
@@ -54,12 +54,16 @@ export class Stamina {
   }
 
   rally(seconds:number,metres:number) {
-    this.spend(.65*seconds+.63*metres*(this.character==='maya'?.88:1));
+    if(seconds<=0) return;
+    // Sprint effort rises above jogging pace. Use distance over time so a
+    // high refresh rate doesn't charge more energy for the same movement.
+    const sprint=Math.max(0,metres-4*seconds);
+    this.spend(.65*seconds+(.63*metres+.16*sprint)*(this.character==='maya'?.88:1));
   }
 
   rest(seconds:number) {
     // A finite break allowance prevents farming stamina by delaying serves.
-    const recovered=Math.min(this.restBudget,seconds*(this.character==='mira'?6:5));
+    const recovered=Math.min(this.restBudget,seconds*this.max*(this.character==='mira'?.06:.05));
     this.remaining=Math.min(this.ceiling,this.remaining+recovered);
     this.restBudget-=recovered;
   }

@@ -1,3 +1,4 @@
+import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
@@ -6,7 +7,7 @@ import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { previousCpu, previousRival } from './profile.js';
 import type { Encounter } from './commentary.js';
 import { OpponentRead } from './opponent.js';
-import { PacketTiming } from './playback.js';
+import { AvatarTrack, PacketTiming } from './playback.js';
 import { defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
@@ -189,6 +190,10 @@ export class PhonePadelScreenApp {
   private lastSnapSentAt = 0;
   private guestCorrection: Vec3 = { x: 0, y: 0, z: 0 };
   private guestTiming = new PacketTiming();
+  private remoteTracks?:[AvatarTrack,AvatarTrack];
+  private previousSample?:number;
+  private lastSnapshotArrival=0;
+  private localDepth=0;
   private lastAppliedSnapSeq = 0;
   private lastAppliedEventSeq = 0;
   private lastGuestMoveSent: MoveDir = 0;
@@ -333,9 +338,6 @@ export class PhonePadelScreenApp {
       onRtt: (slot, rttMs) => {
         const p = this.players.find((x) => x.slot === slot);
         if (p) p.rttMs = rttMs;
-        if (this.phase === 'lobby' || this.phase === 'setup') {
-          this.overlayDirty = true;
-        }
         this.updateLinkBadgeIfChanged();
       },
     });
@@ -554,6 +556,7 @@ export class PhonePadelScreenApp {
       switch (msg.type) {
         case 'guest_screen_joined':
           this.guestHostConnected = msg.hostConnected;
+          this.lastGuestMoveSent=0;
           this.guestJoinError = '';
           this.peerLink?.startRelayPingLoop();
           this.sendGuestReadyState();
@@ -596,7 +599,6 @@ export class PhonePadelScreenApp {
         this.updateLinkBadgeIfChanged();
       },
       onRtt: () => {
-        if (this.phase === 'lobby' || this.phase === 'setup') this.overlayDirty = true;
         this.updateLinkBadgeIfChanged();
       },
     });
@@ -618,7 +620,14 @@ export class PhonePadelScreenApp {
     this.phase = 'lobby';
     this.guestJoinError = '';
     this.guestLocalReady = false;
+    this.lastGuestMoveSent=0;
+    this.p2MoveDir=0;
     this.guestTiming = new PacketTiming();
+    this.remoteTracks=undefined;
+    this.previousSample=undefined;
+    this.lastSnapshotArrival=0;
+    this.localDepth=0;
+    this.p2Hand=this.p1Hand;
     this.lastAppliedSnapSeq = 0;
     this.lastAppliedEventSeq = 0;
     this.analysis=new MatchAnalysis();
@@ -636,7 +645,6 @@ export class PhonePadelScreenApp {
         this.updateLinkBadgeIfChanged();
       },
       onRtt: () => {
-        if (this.phase === 'lobby' || this.phase === 'setup') this.overlayDirty = true;
         this.updateLinkBadgeIfChanged();
       },
     });
@@ -651,6 +659,8 @@ export class PhonePadelScreenApp {
     this.peerLink = null;
     this.peerTransport.disconnect();
     this.isOnlineGuest = false;
+    this.p1Hand=this.p2Hand;
+    this.courtScene.setAvatarHand(1,this.p1Hand);
     this.onlineHostCode = '';
     this.guestLocalReady = false;
     this.guestHostConnected = false;
@@ -704,6 +714,12 @@ export class PhonePadelScreenApp {
     const info = this.getLinkBadgeInfo();
     const peerInfo = this.getPeerBadgeInfo();
     if (info.text !== this.lastLinkBadge || peerInfo.text !== this.lastPeerBadge) {
+      if(this.phase==='lobby'||this.phase==='setup') {
+        const phone=this.overlayRoot.querySelector('[data-phone-status]');
+        if(phone) phone.textContent=info.text||'Connected';
+        const peer=this.overlayRoot.querySelector('[data-peer-status]');
+        if(peer) peer.textContent=peerInfo.text||'Linking…';
+      }
       this.lastLinkBadge = info.text;
       this.lastPeerBadge = peerInfo.text;
       this.hudStateDirty = true;
@@ -787,6 +803,7 @@ export class PhonePadelScreenApp {
           this.sendHostState();
         } else {
           this.guestReady = this.p1Ready = false;
+          this.p2MoveDir=0;
           this.broadcastState();
           this.p2MoveDir = 0;
           this.p2BufferedSwing = null;
@@ -1393,7 +1410,53 @@ export class PhonePadelScreenApp {
     }
   }
 
+  private statsPanel?:HTMLOutputElement;
+  private statsSince=0;
+  private statsFrames=0;
+  private nextEnergyCheck=0;
+  private sentEnergy=-1;
+
+  private toggleNetwork() {
+    if(this.statsPanel) {this.statsPanel.remove();this.statsPanel=undefined;return;}
+    this.statsPanel=document.createElement('output');
+    this.statsPanel.className='network-stats';
+    this.statsPanel.textContent='Measuring connection…';
+    this.statsPanel.onclick=()=>this.toggleNetwork();
+    document.body.append(this.statsPanel);
+    this.statsSince=performance.now();
+    this.statsFrames=0;
+  }
+
+  private updateNetwork(now:number) {
+    if(this.statsPanel) {
+      this.statsFrames++;
+      if(now-this.statsSince>=600) {
+        const fps=Math.round(1000*this.statsFrames/(now-this.statsSince));
+        this.statsFrames=0;this.statsSince=now;
+        const duo=this.doubles?.networkStats;
+        const peer=this.getPeerBadgeInfo().text;
+        const path=duo || !peer ? `Server ${this.transport.rttMs||'–'} ms` : peer;
+        const feed=duo ? ` · buffer ${Math.round(1000*duo.buffer)} ms` :
+          this.isOnlineGuest && this.lastSnapshotArrival ? ` · snapshot age ${Math.round(performance.now()-this.lastSnapshotArrival)} ms` : '';
+        const jitter=duo?.jitter??(this.isOnlineGuest?this.guestTiming.jitter:undefined);
+        this.statsPanel.textContent=`${fps} FPS · ${path}${jitter===undefined?'':' · jitter '+Math.round(jitter*1000)+' ms'}${feed} · N to close`;
+      }
+    }
+    if(now<this.nextEnergyCheck) return;
+    this.nextEnergyCheck=now+500;
+    if(!this.players.some(p=>p.connected)) return;
+    const energy=this.doubles ? this.doubles.localEnergy :
+      this.phase==='match'?this.energyLevels()[this.isOnlineGuest?1:0]:undefined;
+    if(energy!==undefined && energy!==this.sentEnergy) {
+      this.sentEnergy=energy;
+      this.broadcastState();
+    }
+  }
+
   private bindInputs(): void {
+    this.overlayRoot.addEventListener('click',e=>{
+      if((e.target as HTMLElement).closest('[data-network]')) this.toggleNetwork();
+    });
     window.addEventListener('pointerdown', () => this.audio.unlock(), { passive: true });
     window.addEventListener('keydown', (ev) => {
       this.audio.unlock();
@@ -1401,8 +1464,12 @@ export class PhonePadelScreenApp {
       if(ev.target instanceof HTMLInputElement) {
         if(ev.code==='Enter') {
           if(this.doubles) this.doubles.action('join');
-          else if(ev.target.id==='join-code-input') this.joinOnlineMatch(ev.target.value);
+          else if(ev.target.id==='join-code-input') {ev.target.blur(); this.joinOnlineMatch(ev.target.value);}
         }
+        return;
+      }
+      if(ev.code==='KeyN' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        this.toggleNetwork();
         return;
       }
       this.keysDown.add(ev.code);
@@ -2795,12 +2862,15 @@ export class PhonePadelScreenApp {
 
   private sendHostSnapIfDue(nowMs: number): void {
     if (this.isOnlineGuest || !this.peerLink || this.mode !== 'online_1v1') return;
-    if (this.phase !== 'match' || !this.peerLink.isP2pOpen()) return;
-    if (nowMs - this.lastSnapSentAt < GAME_CONFIG.online.snapIntervalMs) return;
-    this.lastSnapSentAt = nowMs;
+    if (this.phase !== 'match' || !this.guestConnected) return;
+    const interval=this.ball.active ? GAME_CONFIG.online.snapIntervalMs : 125;
+    const elapsed=nowMs-this.lastSnapSentAt;
+    if(elapsed<interval-1) return;
+    this.lastSnapSentAt=elapsed>=interval && elapsed<interval*2 ? this.lastSnapSentAt+interval : nowMs;
     this.peerLink.send(
       {
         type: 'host_snap',
+        sampledAt:nowMs,
         energy:this.energyLevels(),
         seq: this.onlineSnapSeq++,
         rallyId: this.rallyId,
@@ -2817,7 +2887,6 @@ export class PhonePadelScreenApp {
         p1VelX: this.p1VelX,
         p2VelX: this.p2VelX,
       },
-      false,
     );
   }
 
@@ -2871,10 +2940,10 @@ export class PhonePadelScreenApp {
         case 'guest_ready':
           this.courtScene.setGear(msg.gear??defaultGear,2);
           if (this.phase==='lobby' || this.phase==='setup') this.guestReady=msg.ready;
-          this.cpuCharacter = msg.character;
+          if(this.phase==='lobby'||this.phase==='setup') this.cpuCharacter = msg.character;
           this.p2Hand = msg.hand;
           this.p2MovementMode = msg.movementMode;
-          this.courtScene.setCharacter(2, msg.character);
+          this.courtScene.setCharacter(2, this.cpuCharacter);
           this.courtScene.setAvatarHand(2, msg.hand);
           this.syncArenaScoreboard();
           this.sendHostState();
@@ -2908,7 +2977,9 @@ export class PhonePadelScreenApp {
             durationMs: s.durationMs,
           };
           if (!this.acceptIncomingSwing(incoming, 2)) return;
-          const totalRtt = (this.peerLink?.getRttMs() ?? 0) + msg.rttMs;
+          // Guest views the ball one transit behind the host, then sends the
+          // stroke back. Rewind both legs within the existing history limit.
+          const totalRtt = 2*(this.peerLink?.getRttMs() ?? 0) + msg.rttMs;
           this.handleMatchSwing(2, incoming, totalRtt, msg.aimOverrideX);
           break;
         }
@@ -2964,6 +3035,10 @@ export class PhonePadelScreenApp {
         const prevPhase = this.phase;
         if(msg.phase==='match' && (prevPhase==='result'||prevPhase==='lobby'||prevPhase==='setup')) {
           this.analysis=new MatchAnalysis();
+          this.remoteTracks=undefined;
+          this.previousSample=undefined;
+          this.localDepth=0;
+          this.guestTiming=new PacketTiming();
           this.analysis.partial=!!(msg.score.p1||msg.score.p2||msg.rallyCount);
           if(!this.analysis.partial) showLineup([this.playerCharacter],[this.cpuCharacter]);
           document.querySelector<HTMLDialogElement>('dialog.analysis')?.close();
@@ -2989,12 +3064,13 @@ export class PhonePadelScreenApp {
         this.guestServeSide = msg.serveSide;
         this.cpuCharacter = msg.p1Character; // Opponent is P1 on Guest screen!
         // A host may still be advertising its CPU rival while the guest joins.
-        if (xp() >= unlockXP[msg.p2Character]) this.playerCharacter = msg.p2Character;
-        this.p1Hand = msg.p1Hand;
-        this.p2Hand = msg.p2Hand;
+        if (msg.phase!=='lobby' && msg.phase!=='setup' && xp() >= unlockXP[msg.p2Character]) this.playerCharacter = msg.p2Character;
+
+        // Local phone and movement settings can be newer than the host echo.
+        if(msg.phase==='match' && prevPhase!=='match') this.p2Hand = msg.p2Hand;
         this.p1Ready = msg.p1Ready;
         this.guestLocalReady = msg.p2Ready;
-        this.p2MovementMode = msg.p2MovementMode;
+        if(msg.phase==='match' && prevPhase!=='match') this.p2MovementMode = msg.p2MovementMode;
         if(msg.energy) this.guestEnergy=msg.energy;
         this.superCharge = msg.p1SuperCharge;
         this.superArmed = msg.p1SuperArmed;
@@ -3014,7 +3090,7 @@ export class PhonePadelScreenApp {
         this.courtScene.setCharacter(1, msg.p1Character);
         this.courtScene.setCharacter(2, this.playerCharacter);
         this.courtScene.setAvatarHand(1, msg.p1Hand);
-        this.courtScene.setAvatarHand(2, msg.p2Hand);
+        this.courtScene.setAvatarHand(2, this.p2Hand);
         this.syncArenaScoreboard();
         if (prevPhase !== this.phase || this.phase === 'lobby' || this.phase === 'paused' || this.phase === 'result') {
           this.overlayDirty = true;
@@ -3030,15 +3106,17 @@ export class PhonePadelScreenApp {
         if (msg.seq <= this.lastAppliedSnapSeq) return;
         if (this.lastAppliedEventSeq > 0 && msg.ballFlightId < this.ballFlightId) return;
         const timing = this.guestTiming ??= new PacketTiming();
-        const elapsed = timing.sample((msg.seq-this.lastAppliedSnapSeq)*GAME_CONFIG.online.snapIntervalMs/1000);
+        const interval=msg.sampledAt!==undefined && this.previousSample!==undefined
+          ? (msg.sampledAt-this.previousSample)/1000
+          : (msg.seq-this.lastAppliedSnapSeq)*GAME_CONFIG.online.snapIntervalMs/1000;
+        this.previousSample=msg.sampledAt;
+        this.lastSnapshotArrival=performance.now();
+        timing.sample(interval,this.lastSnapshotArrival/1000);
         this.lastAppliedSnapSeq = msg.seq;
         if(msg.energy) this.guestEnergy=msg.energy;
-        // Blend avatars smoothly toward authoritative host positions
-        const avBlend = 1-Math.exp(-Math.max(.008,elapsed)/(.068+timing.jitter));
-        this.p1Pos.x += (msg.p1Pos.x - this.p1Pos.x) * avBlend;
-        this.p1Pos.z += (msg.p1Pos.z - this.p1Pos.z) * avBlend;
-        this.p2Pos.x += (msg.p2Pos.x - this.p2Pos.x) * avBlend;
-        this.p2Pos.z += (msg.p2Pos.z - this.p2Pos.z) * avBlend;
+        const tracks=this.remoteTracks??=[new AvatarTrack(),new AvatarTrack()];
+        tracks[0].receive(this.p1Pos,msg.p1Pos,interval,msg.ballActive);
+        tracks[1].receive(this.p2Pos,msg.p2Pos,interval,msg.ballActive);
         this.p1Speed = msg.p1Speed;
         this.p2Speed = msg.p2Speed;
         this.p1VelX = msg.p1VelX;
@@ -3104,6 +3182,8 @@ export class PhonePadelScreenApp {
       if(msg.landing) this.analysis?.land(msg.landing,false);
       this.analysis?.endRally();
     }
+    // A late reliable event still counts for stats, but mustn't rewind a newer shot.
+    if(this.lastAppliedSnapSeq>0 && msg.ballFlightId<this.ballFlightId) return;
     this.guestCorrection = { x: 0, y: 0, z: 0 };
     this.rallyId = msg.rallyId;
     this.ballFlightId = msg.ballFlightId;
@@ -3234,9 +3314,15 @@ export class PhonePadelScreenApp {
   }
 
   private loop = (nowMs: number): void => {
+    this.updateNetwork(nowMs);
     const rawDt = (nowMs - this.lastFrameMs) / 1000;
     this.lastFrameMs = nowMs;
-    const baseDt = Math.min(GAME_CONFIG.ball.maxFrameDt, Math.max(0, rawDt));
+    this.courtScene.trackFrameTime(rawDt,!!this.doubles || this.phase==='match');
+    // Doubles follows the server clock, even when local rendering is slower
+    // than 20 FPS. Singles can only catch up within the fixed physics budget.
+    const limit=this.doubles ? .15 : this.mode==='online_1v1'
+      ? GAME_CONFIG.ball.maxSubsteps*GAME_CONFIG.ball.fixedDt : GAME_CONFIG.ball.maxFrameDt;
+    const baseDt = Math.min(limit, Math.max(0, rawDt));
     if(this.doubles) {
       const dir=Number(this.keysDown.has('KeyS'))-Number(this.keysDown.has('KeyW'));
       this.doubles.update(baseDt,this.movementMode==='auto'?0:dir||this.phoneMoveDir,this.qrDataUrl,this.roomCode,
@@ -3252,6 +3338,18 @@ export class PhonePadelScreenApp {
 
     if (this.isOnlineGuest) {
       this.syncGuestMoveToHost();
+      if(this.phase==='match' && this.remoteTracks) {
+        const age=performance.now()-this.lastSnapshotArrival;
+        const dir=this.p2MovementMode==='assisted' && this.ball.active && age<150 ? this.lastGuestMoveSent : 0;
+        this.localDepth=dir ? Math.max(-.25,Math.min(.25,this.localDepth-dir*baseDt*GAME_CONFIG.hitting.assistedDepthSpeedMps)) : 0;
+        this.remoteTracks[0].advance(this.p1Pos,baseDt,this.guestTiming.jitter);
+        this.remoteTracks[1].advance(this.p2Pos,baseDt,this.guestTiming.jitter,this.localDepth);
+        if(this.p2MovementMode==='assisted' && this.ball.active) {
+          const {assistedMinZInKitchen, assistedMaxZ}=GAME_CONFIG.hitting;
+          this.p2Pos.z=Math.max(-assistedMaxZ,Math.min(-assistedMinZInKitchen,this.p2Pos.z));
+        }
+        if(age>250) this.p1Speed=this.p2Speed=this.p1VelX=this.p2VelX=0;
+      }
       if (this.phase === 'match' && this.ball.active) {
         const fixedDt = GAME_CONFIG.ball.fixedDt;
         this.accumulator += frameDt;
@@ -3612,10 +3710,11 @@ export class PhonePadelScreenApp {
 
     // Auto-run avatars
     const old1 = this.p1Pos.z, old2 = this.p2Pos.z;
+    const x1=this.p1Pos.x,x2=this.p2Pos.x;
     this.updateAutoMovement(dt, isWall);
     if(!isWall && !this.rules.awaitingServe && this.ball.active) {
-      this.stamina?.[1].rally(dt,this.p1Speed*dt);
-      this.stamina?.[2].rally(dt,this.p2Speed*dt);
+      this.stamina?.[1].rally(dt,Math.hypot(this.p1Pos.x-x1,this.p1Pos.z-old1));
+      this.stamina?.[2].rally(dt,Math.hypot(this.p2Pos.x-x2,this.p2Pos.z-old2));
     }
     this.advancing1 = this.p1Pos.z < old1;
     this.advancing2 = this.p2Pos.z > old2;
@@ -4413,7 +4512,7 @@ export class PhonePadelScreenApp {
                     <h1 class="logo-title">Online 1v1</h1><button class="profile-link" data-account>${accountLabel()}</button>
                     <p class="subtitle">Room <strong style="color:#56c6ff">${this.onlineHostCode}</strong> · Player 2 · ${this.bestOf===1?'Single game':'Best of '+this.bestOf}</p>
                   </div>
-                  <span class="lobby-pill ${peerInfo.isP2p ? 'live' : ''}">${this.guestHostConnected ? (peerInfo.text || 'Linking…') : 'Waiting…'}</span>
+                  <span class="lobby-pill ${peerInfo.isP2p ? 'live' : ''}">${this.guestHostConnected ? `<span data-peer-status>${peerInfo.text || 'Linking…'}</span>` : 'Waiting…'}</span>
                 </div>
 
                 <div class="lobby-head"><div class="section-label">Your character</div>${unlockHint(xp())}${ruleButton}</div>
@@ -4444,7 +4543,7 @@ export class PhonePadelScreenApp {
                 <div class="section-label">Scan with YOUR Phone</div>
                 ${qrBlock}
                 <div class="room-code-big" style="font-size:2.4rem">${this.roomCode || '----'}</div>
-                <span class="lobby-pill ${p1?.connected ? 'live' : ''}">${p1?.connected ? `📱 ${phoneLink.text || 'Connected'}` : 'Or play with keyboard'}</span>
+                <span class="lobby-pill ${p1?.connected ? 'live' : ''}">${p1?.connected ? `📱 <span data-phone-status>${phoneLink.text || 'Connected'}</span>` : 'Or play with keyboard'}</span>
               </div>
             </div>
           </div>
@@ -4475,7 +4574,7 @@ export class PhonePadelScreenApp {
       const scroll = previous?.scrollTop ?? 0;
       const sensors = this.overlayRoot.querySelector('.lobby-details[open]');
       const pairingOpen=this.overlayRoot.querySelector('.pair-again[open]');
-      const typing = document.activeElement?.id === 'join-code-input';
+      const restoreCode=rememberCode(previous?.querySelector<HTMLInputElement>('#join-code-input')??null);
 
       this.overlayRoot.innerHTML = `
         <div class="overlay-backdrop">
@@ -4584,6 +4683,7 @@ ${this.mode === 'online_1v1' ? '' : `
                 <div class="section-label" style="margin-bottom:6px">Join with a friend’s code</div>
                 <div class="join-row">
                   <input id="join-code-input" class="join-input" type="text" maxlength="4" placeholder="CODE" value="${this.guestJoinInput}" />
+                  <button type="button" class="btn btn-outline btn-compact" data-paste-code>Paste</button>
                   <button type="button" class="btn btn-outline btn-compact" id="btn-join-online" style="padding:0 14px">Join</button>
                 </div>
                 ${this.guestJoinError ? `<div style="color:#ff8a97;font-size:0.74rem;margin-top:4px">${this.guestJoinError}</div>` : ''}
@@ -4591,7 +4691,7 @@ ${this.mode === 'online_1v1' ? '' : `
                 <div class="invite-bar">
                   <code>${inviteUrl ? 'Host · '+this.roomCode : 'Connecting…'}</code>
                   <button type="button" class="seg-btn selected" id="btn-copy-invite">${this.inviteCopied ? '✓ Copied' : 'Copy invite'}</button>
-                  <span class="lobby-pill ${this.guestConnected ? 'live' : ''}">${this.guestConnected ? (this.guestReady ? `P2 Ready · ${peerInfo.text || 'P2P'}` : `P2 Joined · ${peerInfo.text || '…'}`) : 'Waiting for friend'}</span>
+                  <span class="lobby-pill ${this.guestConnected ? 'live' : ''}">${this.guestConnected ? (this.guestReady ? `P2 Ready · <span data-peer-status>${peerInfo.text || 'P2P'}</span>` : `P2 Joined · <span data-peer-status>${peerInfo.text || '…'}</span>`) : 'Waiting for friend'}</span>
                 </div>`
                   : ''
               }
@@ -4615,7 +4715,7 @@ ${this.mode === 'online_1v1' ? '' : `
             <div class="panel-card qr-card" style="gap:10px">
               <div class="section-label">Phone Controller</div>
               ${p1?.connected ? `<div class="paired-badge">✓</div><strong>Phone paired</strong>
-                <p class="setup-phone">${phoneLink.text || 'Connected'}</p>
+                <p data-phone-status class="setup-phone">${phoneLink.text || 'Connected'}</p>
                 <details class="pair-again" ${pairingOpen?"open":""}><summary>Show pairing code</summary>${qrBlock}<div class="room-code-big">${this.roomCode}</div></details>` :
               `${qrBlock}<div class="room-code-big">${this.roomCode || '----'}</div>
               <p class="setup-phone">Scan to use your phone as a paddle, or play with the keyboard.</p>`}
@@ -4647,7 +4747,7 @@ ${this.mode === 'online_1v1' ? '' : `
         });
       }
       this.courtScene.attachPreview(this.overlayRoot.querySelector<HTMLElement>('.model-stage')!);
-      if (typing) panel.querySelector<HTMLInputElement>('#join-code-input')?.focus({preventScroll:true});
+
       this.overlayRoot.querySelectorAll('[data-char]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const charId = (btn as HTMLElement).dataset.char as CharacterId | undefined;
@@ -4708,10 +4808,10 @@ ${this.mode === 'online_1v1' ? '' : `
         }, 1600);
       });
       const joinInput = this.overlayRoot.querySelector('#join-code-input') as HTMLInputElement | null;
-      joinInput?.addEventListener('input', () => {
-        this.guestJoinInput = joinInput.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-        joinInput.value = this.guestJoinInput;
-      });
+      if(joinInput) {
+        restoreCode(joinInput);
+        bindRoomCode(joinInput,false,code=>{this.guestJoinInput=code;});
+      }
       this.overlayRoot.querySelector('#btn-join-online')?.addEventListener('click', () => {
         this.joinOnlineMatch(joinInput?.value ?? this.guestJoinInput);
       });
@@ -4767,6 +4867,7 @@ ${this.mode === 'online_1v1' ? '' : `
             </button>
             <div class="section-label">Movement Mode</div>
             ${movementPicker(myMove,'pause')}
+            <button type="button" class="btn btn-outline btn-compact" data-network>Network stats · N</button>
             <div class="row-2">
               <button type="button" class="btn btn-primary" id="p-resume">Resume</button>
               ${isGuest ? `<button type="button" class="btn btn-outline" id="p-quit">Leave 1v1</button>` : this.mode==='online_1v1'?'':`<button type="button" class="btn btn-sun" id="p-restart">Restart</button>`}

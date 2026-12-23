@@ -1,3 +1,5 @@
+import { loadSavedCalibration, saveCalibration } from './calibrationStore.js';
+import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { Haptics } from './haptics.js';
 import { passives } from '../shared/stamina.js';
@@ -57,7 +59,7 @@ type CalStage =
   | 'done';
 
 const STORAGE_TOKEN_KEY = 'phonepadel.playerToken';
-const STORAGE_CAL_KEY = GAME_CONFIG.calibration.storageKey;
+
 const STORAGE_SENS_KEY = 'phonepadel.sensitivity';
 
 type SensitivityPreset = 'light' | 'normal' | 'firm';
@@ -68,34 +70,18 @@ const SENSITIVITY_MULT: Record<SensitivityPreset, number> = {
 };
 
 function getOrCreatePlayerToken(): string {
-  const existing = localStorage.getItem(STORAGE_TOKEN_KEY);
+  let existing:string|null=null;
+  try { existing=localStorage.getItem(STORAGE_TOKEN_KEY); } catch { /* session only */ }
   if (existing && existing.length >= 8) return existing;
   const fresh =
     typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
       : `p-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  localStorage.setItem(STORAGE_TOKEN_KEY, fresh);
+  try { localStorage.setItem(STORAGE_TOKEN_KEY, fresh); } catch { /* session only */ }
   return fresh;
 }
 
-function loadSavedCalibration(): CalibrationData | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_CAL_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as CalibrationData;
-    if (
-      parsed &&
-      parsed.version === GAME_CONFIG.calibration.version &&
-      typeof parsed.practicePeakAccel === 'number' &&
-      parsed.hand
-    ) {
-      return parsed;
-    }
-  } catch {
-    // ignore corrupt or outdated localStorage
-  }
-  return null;
-}
+
 
 function getScreenAngleDeg(): number {
   const angle = window.screen?.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 0;
@@ -190,12 +176,14 @@ class ControllerApp {
     if (savedCal) {
       this.hand = savedCal.hand;
       this.detector = new SwingDetector(savedCal);
-      this.calibrated = savedCal.practiceCount >= GAME_CONFIG.swingDetection.practiceSwingsRequired;
+      this.swingProfile.restore(savedCal);
+      this.calibrated = true;
     } else {
       this.detector = new SwingDetector(createDefaultCalibration('right'));
     }
 
-    const savedSens = localStorage.getItem(STORAGE_SENS_KEY) as SensitivityPreset | null;
+    let savedSens:SensitivityPreset|null=null;
+    try { savedSens=localStorage.getItem(STORAGE_SENS_KEY) as SensitivityPreset|null; } catch { /* optional */ }
     if (savedSens && savedSens in SENSITIVITY_MULT) {
       this.sensitivity = savedSens;
     }
@@ -373,6 +361,7 @@ class ControllerApp {
         this.detector.reset();
         void this.requestWakeLock();
       } else if (document.visibilityState === 'hidden') {
+        this.swingProfile.save();
         this.haptics.stop();
         this.activeMovePointerId = null;
         this.sendMoveDir(0);
@@ -604,11 +593,17 @@ class ControllerApp {
       }
     }
 
+    this.touchOnly=false;
     this.bindMotionListener();
     this.motionStatus = 'active';
     this.motionHelp = '';
     void this.requestWakeLock();
-    this.startCalibrationFlow();
+    if(this.calibrated) {
+      this.detector.reset();
+      this.step='ready';
+      this.sendReady(true);
+      this.render();
+    } else this.startCalibrationFlow();
   }
 
   private bindMotionListener(): void {
@@ -722,7 +717,12 @@ class ControllerApp {
     this.sendGameMsg({ type: 'sensor_sample', sample });
   }
 
+  private rememberCalibration(data:CalibrationData) {
+    if(!saveCalibration(data)) this.feedbackText='Calibration active for this session only · Storage unavailable';
+  }
+
   private startCalibrationFlow(): void {
+    this.calibrated=false;
     this.touchOnly = false;
     this.step = 'calibrate';
     this.calStage = 'choose_hand';
@@ -870,7 +870,7 @@ class ControllerApp {
         return;
       }
       this.detector.setCalibration(res.calibration);
-      localStorage.setItem(STORAGE_CAL_KEY, JSON.stringify(res.calibration));
+      this.rememberCalibration(res.calibration);
       this.calibrated = true;
       this.calFeedbackOk = true;
       this.calFeedbackMsg = 'Directional calibration verified!';
@@ -1006,6 +1006,7 @@ class ControllerApp {
       this.activeMovePointerId = null;
       this.sendMoveDir(0);
     }
+    const restore=rememberCode(this.mainCardEl.querySelector<HTMLInputElement>('#room-input'));
     this.mainCardEl.innerHTML = '';
 
     switch (this.step) {
@@ -1014,6 +1015,7 @@ class ControllerApp {
         break;
       case 'connect':
         this.renderConnect();
+        restore(this.mainCardEl.querySelector<HTMLInputElement>('#room-input'));
         break;
       case 'motion':
         this.renderMotion();
@@ -1060,10 +1062,8 @@ class ControllerApp {
       <button type="button" class="btn btn-primary" id="join-btn">Join Room</button>
     `;
     const input = this.mainCardEl.querySelector('#room-input') as HTMLInputElement;
-    input.addEventListener('input', () => {
-      input.value = input.value.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 4);
-      this.roomCode = input.value;
-    });
+    bindRoomCode(input,false,code=>{this.roomCode=code;});
+    input.onkeydown=event=>{if(event.key==='Enter') this.sendJoin();};
     this.mainCardEl.querySelector('#join-btn')?.addEventListener('click', () => {
       this.roomCode = input.value.trim().toUpperCase();
       this.sendJoin();
@@ -1077,14 +1077,14 @@ class ControllerApp {
       <p class="muted">Connected as <strong>Player ${this.playerNumber ?? '?'}</strong> in room <strong>${this.roomCode}</strong>. Tap below to turn your phone into a paddle.</p>
       ${showAlert ? `<div class="alert">${this.motionHelp}</div>` : ''}
       ${this.platform === 'android' ? `<div class="alert info">Android Chrome detected — keep the screen awake and hold steady during calibration.</div>` : ''}
-      <button type="button" class="btn btn-primary" id="enable-motion">Enable Motion</button>
+      <button type="button" class="btn btn-primary" id="enable-motion">${this.calibrated?'Enable motion · Use saved calibration':'Enable Motion'}</button>
       <button type="button" class="btn btn-outline btn-sm" id="skip-motion">Continue without sensors (Tap fallback)</button>
     `;
     this.mainCardEl.querySelector('#enable-motion')?.addEventListener('click', () => {
       void this.enableMotionSensors();
     });
     this.mainCardEl.querySelector('#skip-motion')?.addEventListener('click', () => {
-      this.calibrated = false;
+      this.touchOnly = true;
       this.step = 'ready';
       this.sendReady(true);
       this.render();
@@ -1120,8 +1120,9 @@ class ControllerApp {
         this.startHoldStill();
       });
       this.mainCardEl.querySelector('#cal-skip')?.addEventListener('click', () => {
-        const def = createDefaultCalibration(this.hand);
+        const def = {...createDefaultCalibration(this.hand),calibratedAt:Date.now()};
         this.detector.setCalibration(def);
+        this.rememberCalibration(def);
         this.calibrated = true;
         this.step = 'ready';
         this.sendReady(true);
@@ -1168,8 +1169,9 @@ class ControllerApp {
         this.startHoldStill();
       });
       this.mainCardEl.querySelector('#cal-skip')?.addEventListener('click', () => {
-        const def = createDefaultCalibration(this.hand);
+        const def = {...createDefaultCalibration(this.hand),calibratedAt:Date.now()};
         this.detector.setCalibration(def);
+        this.rememberCalibration(def);
         this.calibrated = true;
         this.step = 'ready';
         this.sendReady(true);
@@ -1517,7 +1519,7 @@ class ControllerApp {
         const lvl = (btn as HTMLElement).dataset.sens as SensitivityPreset | undefined;
         if (!lvl || !(lvl in SENSITIVITY_MULT)) return;
         this.sensitivity = lvl;
-        localStorage.setItem(STORAGE_SENS_KEY, lvl);
+        try { localStorage.setItem(STORAGE_SENS_KEY, lvl); } catch { /* session only */ }
         this.detector.setSensitivityMultiplier(SENSITIVITY_MULT[lvl]);
         this.haptics.play(12);
         this.render();
@@ -1653,7 +1655,9 @@ class ControllerApp {
       this.sendMenuAction('rematch'),
     );
     this.mainCardEl.querySelector('#recal-btn')?.addEventListener('click', () => {
-      this.sendMenuAction('pause');
+      if(this.gameState?.phase==='match'||this.gameState?.phase==='wall_rally') this.sendMenuAction('pause');
+      this.calibrated=false;
+      this.touchOnly=false;
       if (this.motionStatus === 'active') {
         this.startCalibrationFlow();
       } else {

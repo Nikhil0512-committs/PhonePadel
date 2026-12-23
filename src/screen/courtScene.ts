@@ -185,6 +185,7 @@ export class CourtScene {
   private shakeStrength = 0;
   private cameraTargetPos = new THREE.Vector3();
   private cameraTargetLook = new THREE.Vector3();
+  private smoothedLook = new THREE.Vector3();
   private mode: 'match' | 'wall_rally' = 'match';
   private viewPlayer: PlayerSlot = 1;
   private themeRequestId = 0;
@@ -216,7 +217,7 @@ export class CourtScene {
     this.cameraTargetPos.set(camPos.x, camPos.y, camPos.z);
     const look = GAME_CONFIG.camera.singlesLookAt;
     this.cameraTargetLook.set(look.x, look.y, look.z);
-    this.camera.lookAt(this.cameraTargetLook);
+    this.camera.lookAt(this.smoothedLook.copy(this.cameraTargetLook));
 
     this.activeArena = this.getOrCreateArena('sakura');
     this.scene.add(this.activeArena.group);
@@ -1069,7 +1070,15 @@ export class CourtScene {
     this.cameraTargetLook.set(camCfg.look.x + shiftX * 0.45, camCfg.look.y, camCfg.look.z);
 
     const alpha = 1 - Math.exp(-GAME_CONFIG.camera.followLerp * dt);
-    this.camera.position.lerp(this.cameraTargetPos, alpha);
+    // Cut directly to the other baseline on a seat change. Panning through
+    // the net on entry made a newly joined player briefly face the wrong end.
+    if(this.camera.position.z*this.cameraTargetPos.z<0) {
+      this.camera.position.copy(this.cameraTargetPos);
+      this.smoothedLook.copy(this.cameraTargetLook);
+    } else {
+      this.camera.position.lerp(this.cameraTargetPos, alpha);
+      this.smoothedLook.lerp(this.cameraTargetLook,1-Math.exp(-12*dt));
+    }
 
     if (this.kitchenHighlightGroup.visible) {
       const mat = (this.kitchenHighlightGroup.children[0] as THREE.Mesh)
@@ -1095,11 +1104,11 @@ export class CourtScene {
       this.shakeStrength *= Math.exp(-dt * GAME_CONFIG.visuals.shakeDecay * 2);
     }
 
-    this.camera.lookAt(this.cameraTargetLook);
+    this.camera.lookAt(this.smoothedLook);
     // Render the court and ball every frame. Shadow passes above 60 Hz
     // compete with gameplay for GPU time on high refresh rate displays.
     const shadowNow = performance.now();
-    if (shadowNow - this.lastShadowMs >= 16) {
+    if (shadowNow - this.lastShadowMs >= (this.renderScale<1?33:16)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.lastShadowMs = shadowNow;
     }
@@ -1743,11 +1752,35 @@ export class CourtScene {
     }
   }
 
+  private renderScale=1;
+  private sampleSeconds=0;
+  private sampleFrames=0;
+  private smoothWindows=0;
+
+  // Lower only 3D resolution on sustained slow frames. Leave text, timing,
+  // collision detection and network cadence independent of GPU load.
+  trackFrameTime(seconds:number,playing:boolean) {
+    if(!playing || seconds<=0 || seconds>.25 || document.hidden) return;
+    this.sampleFrames++;
+    this.sampleSeconds+=seconds;
+    if(this.sampleSeconds<2) return;
+    const fps=this.sampleFrames/this.sampleSeconds;
+    this.sampleFrames=0;
+    this.sampleSeconds=0;
+    this.smoothWindows=fps>55 ? this.smoothWindows+1 : 0;
+    const next=fps<40 ? Math.max(.7,this.renderScale-.15)
+      : this.smoothWindows>=5 ? Math.min(1,this.renderScale+.15) : this.renderScale;
+    if(next===this.renderScale) return;
+    this.renderScale=next;
+    this.smoothWindows=0;
+    this.resizeRenderer();
+  }
+
   private resizeRenderer(): void {
     const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
     // Bound fragment work on high-DPI and 4K displays. HUD text remains native resolution.
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(3_200_000 / Math.max(1, w * h)));
-    this.renderer.setDrawingBufferSize(w, h, ratio);
+    this.renderer.setDrawingBufferSize(w, h, ratio*this.renderScale);
     this.renderer.domElement.style.width = w + 'px';
     this.renderer.domElement.style.height = h + 'px';
   }

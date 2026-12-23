@@ -783,7 +783,7 @@ export const GAME_CONFIG = {
   },
 
   online: {
-    /** Authoritative 20 Hz drift-correction snapshots sent on unreliable UDP channel. */
+    /** Target 20 Hz in play, with congestion-aware WebSocket fallback. */
     snapIntervalMs: 50,
     /** Hard snap guest ball when drift exceeds this distance (m). */
     hardSnapThresholdM: 0.65,

@@ -164,6 +164,8 @@ const wss = new WebSocketServer({
 function wrapSocket(ws: WebSocket): SocketSender {
   return {
     send(message: ServerToClientMessage) {
+      if(message.type==='peer_relay' && message.payload.type==='host_snap' &&
+        ws.bufferedAmount>GAME_CONFIG.online.maxSnapBufferedBytes) return;
       if(ws.bufferedAmount>512*1024) return ws.terminate();
       if (ws.readyState === ws.OPEN) {
         ws.send(JSON.stringify(message));

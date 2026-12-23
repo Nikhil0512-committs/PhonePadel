@@ -147,6 +147,8 @@ export class WebSocketTransport implements ConnectionTransport {
 
   send(message: ClientToServerMessage): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if(message.type==='peer_relay' && message.payload.type==='host_snap' &&
+       this.ws.bufferedAmount>GAME_CONFIG.online.maxSnapBufferedBytes) return;
     // Drop optional telemetry if WS socket buffer is backing up so swings never queue behind it.
     if (message.type === 'sensor_sample' && this.ws.bufferedAmount > GAME_CONFIG.webrtc.maxTelemetryBufferedBytes) {
       return;

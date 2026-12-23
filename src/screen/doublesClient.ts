@@ -1,3 +1,4 @@
+import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
@@ -29,6 +30,15 @@ export class DoublesClient {
   private readonly energyDisplay=new EnergyDisplay();
   private timing=new PacketTiming();
   private cadence=.033;
+  private lastArrival=0;
+  private depthPreview=0;
+  get networkStats() {
+    return {jitter:this.timing.jitter, age:this.lastArrival?performance.now()-this.lastArrival:0,
+      buffer:Math.max(0,(this.current?.time??0)-this.renderTime)};
+  }
+  get localEnergy() {
+    return this.lobby && this.current?.energy?.[this.lobby.me];
+  }
   private pending:ReturnType<typeof contacts>=[];
   private previousContact?: {time:number; pos:Vec3};
   private lastDir=0;
@@ -130,6 +140,7 @@ export class DoublesClient {
     return ([1,3,2,4] as const)[i^(this.lobby!.me%2)]!;
   }
   private frame(f:Frame) {
+    this.lastArrival=performance.now();
     const old=this.current;
     this.analysis.doubles(old,f);
     if(!old || f.time<old.time || f.rules.awaitingServe!==old.rules.awaitingServe) this.scene.clearTrail();
@@ -138,10 +149,12 @@ export class DoublesClient {
     const gap=old ? f.time-old.time : 0;
     const reset=!old || f.paused || old.paused || gap<0 || gap>.25;
     if(reset || f.rules.awaitingServe || old?.rules.awaitingServe) {
+      this.depthPreview=0;
       this.frames=[f];
       this.renderTime=f.time;
       this.previousContact=undefined;
-      if(reset) { this.pending=[]; this.timing=new PacketTiming(); }
+      this.pending=[];
+      if(reset) {this.timing=new PacketTiming();this.cadence=.033;}
     } else if(gap===0) {
       this.frames[this.frames.length-1]=f;
     } else {
@@ -240,6 +253,7 @@ export class DoublesClient {
     if(l && f){
       if(!l.king || !(l.me%2)) msg.myTeam=team(l.me);
       msg.energyPct=f.energy?.[l.me];
+      msg.character=l.seats[l.me]?.character??msg.character;
       if(f.hit?.seat===l.me && !f.rules.awaitingServe)
         msg.impact={id:f.hit.id,shot:f.hit.shot,sweet:!!f.hit.sweet};
     }
@@ -274,8 +288,8 @@ export class DoublesClient {
       (l?.stage===1?' · '+(f?.rules.longestRally??0)+'/4':l?.stage===2 && f?.bothHit?' ✓':'')
       :king?f?'Crowns · '+l.crowns![0]+' – '+l.crowns![2]+' · First to 3':'First to 3 crowns':best>1?'Best of '+best+' · '+series.join(' – '):'';
     const score=king && f ? l.seats[0]!.name+' '+f.rules.p1+' – '+f.rules.p2+' '+l.seats[2]!.name : f?`Team A &nbsp;${f.rules.p1} &nbsp;–&nbsp; ${f.rules.p2}&nbsp; Team B`:'';
-    const rally=f ? rallyStatus(f.rules, f.rules.server, l?.target ?? 11, f.rules.rallyCount, !!f.rules.winner) : undefined;
-    const key=prompt+score+f?.rules.rallyCount+objective+l?.round;
+
+    const key=prompt+score+f?.rules.rallyCount+objective+l?.round+Boolean(f?.paused)+(f?.hit?.id??'');
     if(key!==this.lastPhone) {this.lastPhone=key;this.broadcast();}
     const live=l && f && !f.paused && !f.rules.winner && !this.status;
     const view=this.movement+key+this.settings.target+this.settings.bestOf+this.settings.difficulty+this.status+(live?'':JSON.stringify(l)+this.phone+this.paired+!!this.qr);
@@ -284,7 +298,8 @@ export class DoublesClient {
       return;
     }
     this.viewKey=view;
-    if(live && rally) {
+    if(live) {
+      const rally=rallyStatus(f.rules,f.rules.server,l.target??11,f.rules.rallyCount,!!f.rules.winner);
       closeRulebook();
       this.root.innerHTML=`<div class="duo-hud"><b>${score}</b><div>${king?(l.me%2?'Spectator':l.seats[l.me]!.name):seatLabel(l.me)+' · You'} &nbsp; / &nbsp; To ${l.target} &nbsp; / &nbsp; ${prompt}</div>
           ${objective?'<small class="objective">'+objective+'</small>':''}
@@ -312,7 +327,7 @@ export class DoublesClient {
       </div>
       <div class="duo-row duo-level">Bot match ${['easy','medium','hard'].map(level=>
         `<button data-action="${level}" aria-pressed="${level===this.settings.difficulty}" ${busy?'disabled':''}>${level}</button>`).join('')}</div>
-      <div class="duo-row"><input inputmode="numeric" maxlength="6" placeholder="Game code" aria-label="Game code">${button('join','Join game',busy)}</div>
+      <div class="duo-row"><input inputmode="numeric" maxlength="6" placeholder="Game code" aria-label="Game code"><button data-paste-code>Paste</button>${button('join','Join game',busy)}</div>
       <small>Open a separate screen per player. Sign in separately for XP and rewards.</small>`;
     else {
       const host=l.me===l.host, full=l.seats.every(s=>s?.online && s.ready);
@@ -337,8 +352,11 @@ export class DoublesClient {
           host?button('start',full?(f?next:'Start game'):'Waiting for players',!full):button('ready',l.seats[l.me]?.ready?'Cancel ready':f?'Ready · '+next:'Ready')}
         <p>${king?'Two play, two watch. The winner stays and the next challenger serves.':stage?'Win and meet the goal to advance. Clear all three stages while signed in for Solar Flare.':'Follow your ring. Only the serving team scores.'}</p>`;
     }
+    const restore=rememberCode(this.root.querySelector<HTMLInputElement>('input'));
     this.root.innerHTML=`<div class="duo-bg"><section class="duo-panel"><div class="lobby-head"><strong>${l?title:'ONLINE'}</strong>${ruleButton}</div>
-      ${body}<div role="status">${this.status}</div>${pairing}${!f||f.paused?movementPicker(this.movement):''}${button('leave',l?'Leave room':'Back')}</section></div>`;
+      ${body}${f?.paused?'<button data-network>Network stats · N</button>':''}<div role="status">${this.status}</div>${pairing}${!f||f.paused?movementPicker(this.movement):''}${button('leave',l?'Leave room':'Back')}</section></div>`;
+    const input=this.root.querySelector<HTMLInputElement>('input');
+    if(input) {restore(input);bindRoomCode(input,true,()=>{});}
   }
   update(dt:number,dir:number,qr:string,phone:string,paired:boolean,invite:string) {
     this.invite=invite || location.origin;
@@ -377,6 +395,14 @@ export class DoublesClient {
       const old=a.positions[i]!;
       return {pos:mix(old,p,t),speed:Math.hypot(p.x-old.x,p.z-old.z)/span,vx:(p.x-old.x)/span};
     });
+    // Immediately acknowledge assisted depth on this screen only. Never
+    // change the positions used by the server for reach or shot legality.
+    const canMove=!latest.paused && !latest.rules.awaitingServe && !latest.rules.winner &&
+      !(l.king && l.me%2) && performance.now()-this.lastArrival<150;
+    const intent=canMove ? dir*(team(l.me)===1?1:-1) : 0;
+    this.depthPreview+=(intent*.24-this.depthPreview)*(1-Math.exp(-30*dt));
+    const local=avatars[l.me]!.pos;
+    if(this.depthPreview) local.z=Math.sign(local.z)*Math.max(.85,Math.min(7.45,Math.abs(local.z+this.depthPreview)));
     const j=l.king?0:l.me%2,one=avatars[j]!,two=avatars[j+2]!;
     const prev=this.previousContact, next=this.pending[0];
     const start=prev && prev.time>a.time ? prev : {time:a.time,pos:a.ball};
@@ -385,7 +411,7 @@ export class DoublesClient {
       (this.renderTime-start.time)/Math.max(.0001,end.time-start.time))));
     const me=avatars[l.me]!.pos;
     const near=Math.hypot(me.x-ball.x,me.z-ball.z)<1.9;
-    this.scene.update({dt,paused:f.paused,ballActive:true,ballPos:ball,ballTrailEnabled:!f.rules.awaitingServe,
+    this.scene.update({dt:Math.min(dt,.06),paused:f.paused,ballActive:true,ballPos:ball,ballTrailEnabled:!f.rules.awaitingServe,
       landingPos:f.landing,landingInBounds:!!f.landing && isInBounds(f.landing.x,f.landing.z),
       timingRingState:l.king && l.me%2?'hidden':f.cover!==l.me?'approaching':near?'perfect':'window',timingRingProgress:1,
       serveHighlight:f.rules.awaitingServe?{server:f.rules.server,side:f.right?'right':'left'}:null,

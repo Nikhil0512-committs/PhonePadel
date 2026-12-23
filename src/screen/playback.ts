@@ -20,7 +20,9 @@ export class PacketTiming {
     const delay = Math.min(.105, Math.max(.032,cadence*1.18)+this.jitter*1.55);
     const error = latest-cursor-dt-delay;
     const rate = 1+Math.max(-.18,Math.min(.18,error*6));
-    return Math.min(latest, Math.max(latest-.15,cursor+dt*rate));
+    // Bound backlog relative to the current buffer, including after a slow
+    // render frame. Contact events are still consumed in server time order.
+    return Math.min(latest, Math.max(latest-delay-.035,cursor+dt*rate));
   }
 }
 
@@ -49,4 +51,35 @@ export function contacts(a:Frame,b:Frame): Contact[] {
   if(length && !a.rules.awaitingServe && !b.rules.awaitingServe)
     list.forEach((c,i)=>c.time=a.time+(b.time-a.time)*offsets[i]!/length);
   return list;
+}
+
+// Keep remote footwork moving between packets. Never extrapolate through a
+// serve reset, a large time gap or more than one normal snapshot interval.
+export class AvatarTrack {
+  private sample?:Vec3;
+  private age=0;
+  private vx=0;
+  private vz=0;
+
+  receive(display:Vec3, next:Vec3, seconds:number, active:boolean) {
+    const prev=this.sample;
+    this.sample={...next};
+    this.age=0;
+    const reset=!prev || seconds<=0 || seconds>.25 ||
+      Math.hypot(next.x-display.x,next.z-display.z)>1.8;
+    if(reset) Object.assign(display,next);
+    this.vx=!reset && active ? (next.x-prev.x)/seconds : 0;
+    this.vz=!reset && active ? (next.z-prev.z)/seconds : 0;
+  }
+
+  advance(display:Vec3,dt:number,jitter:number,localDepth=0) {
+    if(!this.sample) return;
+    this.age+=dt;
+    const look=Math.min(.055,this.age);
+    const k=1-Math.exp(-dt/(.025+Math.min(.03,jitter)));
+    const x=this.sample.x+Math.max(-.32,Math.min(.32,this.vx*look));
+    const z=this.sample.z+Math.max(-.32,Math.min(.32,localDepth || this.vz*look));
+    display.x+=(x-display.x)*k;
+    display.z+=(z-display.z)*k;
+  }
 }

@@ -3,11 +3,36 @@ import type { CalibrationData, SwingEvent } from '../shared/types.js';
 const clamp=(v:number,limit:number)=>Math.max(-limit,Math.min(limit,v));
 const median=(values:number[])=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]!;
 
-// Session-local, per hand and side. Never adapt the directional axes or
+// Per calibration, hand and side. Never adapt the directional axes or
 // thresholds for detecting a swing. Keep only a window of normal returns.
 export class SwingProfile {
   private calibration?:CalibrationData;
   private groups=new Map<string,{samples:{power:number;wrist:number}[];gain:number;spin:number}>();
+
+  // Persist only bounded tuning values, never the underlying motion samples.
+  // Run storage operations outside the sensor callback.
+  save() {
+    const cal=this.calibration;
+    if(!cal || !this.groups.size) return;
+    const values=Array.from(this.groups,([key,{gain,spin}])=>({key,gain,spin}));
+    try {
+      localStorage.setItem('phonepadel.swingProfile',JSON.stringify({at:cal.calibratedAt,hand:cal.hand,values}));
+    } catch { /* Session-only tuning when browser storage is blocked. */ }
+  }
+
+  restore(cal:CalibrationData) {
+    this.groups.clear();
+    this.calibration=cal;
+    try {
+      const saved=JSON.parse(localStorage.getItem('phonepadel.swingProfile')??'null');
+      if(saved?.at!==cal.calibratedAt || saved.hand!==cal.hand || !Array.isArray(saved.values)) return;
+      for(const v of saved.values.slice(0,2)) {
+        if(![cal.hand+'forehand',cal.hand+'backhand'].includes(v?.key) ||
+           !Number.isFinite(v.gain) || !Number.isFinite(v.spin)) continue;
+        this.groups.set(v.key,{samples:[],gain:clamp(v.gain,.09),spin:clamp(v.spin,.12)});
+      }
+    } catch { /* Ignore stale data. */ }
+  }
 
   apply(s:SwingEvent,cal:CalibrationData):SwingEvent {
     if(s.source!=='sensor') return s;
