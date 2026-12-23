@@ -1,0 +1,4 @@
+.rally-track {width:100%;height:4px;position:relative;border-radius:3px;background:#ffffff29;overflow:hidden}
+.rally-track:after {content:'';position:absolute;left:50%;width:2px;inset-block:0;background:#0b2232}
+.rally-track span {display:block;background:var(--accent,#58f5ce);height:100%}
+.rally-track.hot span {background:linear-gradient(90deg,#ffe36a,#ff764a)}

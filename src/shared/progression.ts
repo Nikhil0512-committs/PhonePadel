@@ -1,0 +1,60 @@
+import type { CharacterId, CourtRuleset, CourtTheme, Difficulty } from './types.js';
+
+export const unlockXP: Record<CharacterId, number> = {
+  jake: 0, maya: 0, ryan: 100, marcus: 300, kai: 600, mira: 1000, rowan: 1500, nia: 2000, axel: 2600,
+};
+export const level = (xp: number) => 1 + Math.floor(xp / 100);
+export const reward = (online: boolean, won: boolean) => online ? (won ? 150 : 50) : (won ? 100 : 30);
+
+export interface MatchSetup {
+  id: string;
+  online: boolean;
+  target: number;
+  theme: CourtTheme;
+  ruleset: CourtRuleset;
+  difficulty: Difficulty;
+  player: CharacterId;
+  opponent: CharacterId;
+}
+export interface HistoryEntry extends MatchSetup {
+  king?:boolean; stage?:number; cleared?:boolean;
+  doubles?: {partner:string; rivals:string};
+  played: string;
+  rival: string;
+  mine: number;
+  theirs: number;
+  xp: number;
+  rally: number;
+  hits: number;
+  perfect: number;
+  speed: number;
+}
+export const finishes = [
+  {name:'Original', color:'', xp:0},
+  {name:'Lagoon', color:'#38f5ce', xp:0},
+  {name:'Orchid', color:'#df86ff', xp:0},
+  {name:'Glacier', color:'#76cdff', xp:300},
+  {name:'Ember', color:'#ff6046', xp:750},
+  {name:'Solar Flare', color:'#ffce38', xp:0, challenge:true},
+];
+export type Gear = {paddle:number;trail:number;impact:number};
+export const defaultGear:Gear={paddle:0,trail:0,impact:0};
+export function available(id:number,xp:number,solar:boolean) {
+  const item=finishes[id];
+  return Number.isInteger(id) && !!item && xp>=item.xp && (!item.challenge || solar);
+}
+export interface Profile {
+  gear?:Gear;
+  solar?:boolean;
+  name: string;
+  xp: number;
+  wins: number;
+  losses: number;
+  history: HistoryEntry[];
+}
+
+export function cosmeticIds(value:unknown):Gear {
+  const g=value as Partial<Gear>|null;
+  const id=(n:unknown)=>typeof n==='number' && Number.isInteger(n) && n>=0 && n<finishes.length?n:0;
+  return {paddle:id(g?.paddle),trail:id(g?.trail),impact:id(g?.impact)};
+}

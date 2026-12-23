@@ -1,0 +1,267 @@
+import { clientAddress, renderOrigin, renderRequest, loopback, RateLimit, SocketLimits } from './limits.js';
+import { attachDoubles } from './doubles.js';
+import { accountRoutes, connectDatabase, sessionKey, type Store } from './accounts.js';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express, { type Request, type Response } from 'express';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { GAME_CONFIG } from '../src/shared/config.js';
+import {
+  validateIncomingMessage,
+  type ClientToServerMessage,
+  type ServerToClientMessage,
+} from '../src/shared/protocol.js';
+import { RoomManager, type SocketSender } from './roomManager.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Works from both tsx (server/index.ts) and compiled JS (dist-server/server/index.js)
+const projectRoot = fs.existsSync(path.resolve(__dirname, '../dist'))
+  ? path.resolve(__dirname, '..')
+  : path.resolve(__dirname, '../..');
+const distDir = path.join(projectRoot, 'dist');
+const port = Number(process.env.PORT ?? GAME_CONFIG.server.defaultPort);
+const publicUrlEnv = renderOrigin() || process.env.PUBLIC_URL?.replace(/\/+$/, '') || null;
+
+function getLanAddresses(): string[] {
+  const results: string[] = [];
+  const nets = os.networkInterfaces();
+  for (const entries of Object.values(nets)) {
+    if (!entries) continue;
+    for (const net of entries) {
+      if (net.family === 'IPv4' && !net.internal) {
+        results.push(net.address);
+      }
+    }
+  }
+  return results;
+}
+
+function resolveRequestOrigin(req: Request): string {
+  if (publicUrlEnv) return publicUrlEnv;
+  return req.protocol+'://'+(req.headers.host ?? 'localhost:'+port);
+}
+
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', loopback);
+app.set('env','production');
+const requests=new RateLimit(180,20);
+const sockets=new SocketLimits();
+app.use((req,res,next)=>{
+  if(!requests.take(clientAddress(req))) {
+    res.set('Retry-After','1').status(429).json({error:'Please slow down.'});
+    return;
+  }
+  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  next();
+});
+app.use((_req,res,next)=>{
+  res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY'});
+  next();
+});
+
+const roomManager = new RoomManager();
+let store: Store | undefined;
+async function openAccounts() {
+  try {
+    const db = await connectDatabase();
+    const old = store;
+    store = db;
+    console.log('Account database ready');
+    if (old && 'end' in old && typeof old.end === 'function') await old.end();
+  } catch (err) {
+    console.warn('Accounts offline:', (err as {code?:string}).code ?? 'check database configuration');
+  }
+}
+if (process.env.LOCALAPPDATA && !process.env.PHONEPADEL_DATABASE_URL) {
+  fs.watchFile(path.join(process.env.LOCALAPPDATA, 'PhonePadel', 'neon.dpapi'),
+    {interval: 2000, persistent:false}, (stat, prev) => {
+      if (stat.size > 0 && stat.mtimeMs !== prev.mtimeMs) void openAccounts();
+    });
+}
+const accountStartup = openAccounts();
+app.get('/healthz',async (_req,res)=>{
+  await accountStartup;
+  res.status(store || process.env.NODE_ENV!=='production'?200:503).json({ready:!!store});
+});
+app.use('/api/account', async (_req, _res, next) => {
+  await accountStartup;
+  next();
+}, accountRoutes(roomManager, () => store));
+
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    rooms: roomManager.getRoomCount(),
+    uptimeSec: Math.round(process.uptime()),
+  });
+});
+
+app.get('/api/info', (req: Request, res: Response) => {
+  const origin = resolveRequestOrigin(req);
+  const lanIps = loopback(req.socket.remoteAddress) && !req.headers['cf-connecting-ip'] && !req.secure ? getLanAddresses() : [];
+  const isHttps = origin.startsWith('https://');
+  res.json({
+    appName: GAME_CONFIG.appName,
+    origin,
+    publicUrl: publicUrlEnv,
+    isHttps,
+    lanUrls: lanIps.map((ip) => `http://${ip}:${port}`),
+    rooms: roomManager.getRoomCount(),
+  });
+});
+
+// Production static assets
+if (fs.existsSync(distDir)) {
+  const screenHtml = path.join(distDir, 'index.html');
+  const controllerHtml = path.join(distDir, 'controller', 'index.html');
+
+  app.get(['/controller', '/controller/'], (_req: Request, res: Response) => {
+    res.sendFile(controllerHtml);
+  });
+
+  app.use(express.static(distDir));
+
+  app.get('/', (_req: Request, res: Response) => {
+    res.sendFile(screenHtml);
+  });
+
+  // Fallback for SPA navigation
+  app.use((req: Request, res: Response, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/ws')) {
+      next();
+      return;
+    }
+    if (req.path.startsWith('/controller')) {
+      res.sendFile(controllerHtml);
+      return;
+    }
+    res.sendFile(screenHtml);
+  });
+}
+
+const server = http.createServer({headersTimeout:10000,requestTimeout:15000,keepAliveTimeout:5000},app);
+server.maxConnections=1024;
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  verifyClient({req},done) {
+    if(!sockets.accept(clientAddress(req))) return done(false,429,'Too many connections');
+    const origin=req.headers.origin;
+    if(renderOrigin()) {
+      if(!renderRequest(req.headers) || origin!==renderOrigin()) return done(false,403,'Use the game origin');
+    } else if(origin && origin!==((loopback(req.socket.remoteAddress) && req.headers['x-forwarded-proto']==='https')?'https://':'http://')+req.headers.host)
+      return done(false,403,'Use the game origin');
+    done(true);
+  },
+  maxPayload: GAME_CONFIG.server.maxMessageBytes,
+  perMessageDeflate: false, // Skip zlib overhead on tiny low-latency swing frames
+});
+
+function wrapSocket(ws: WebSocket): SocketSender {
+  return {
+    send(message: ServerToClientMessage) {
+      if(ws.bufferedAmount>512*1024) return ws.terminate();
+      if (ws.readyState === ws.OPEN) {
+        ws.send(JSON.stringify(message));
+      }
+    },
+    close(code?: number, reason?: string) {
+      ws.close(code, reason);
+    },
+  };
+}
+
+wss.on('connection', (ws: WebSocket, req) => {
+  // Disable Nagle's algorithm so tiny swing JSON frames flush immediately.
+  req.socket.setNoDelay?.(true);
+  const sender = wrapSocket(ws);
+  if (req.headers.origin === 'https://' + req.headers.host ||
+      req.headers.origin === 'http://' + req.headers.host) sender.sessionKey = sessionKey(req.headers.cookie);
+
+  else if(req.headers.origin) { ws.close(1008,'Use the game origin'); return; }
+  const budget=sockets.track(clientAddress(req));
+  ws.once('close',budget.release);
+  if (req.url === '/ws?doubles') return attachDoubles(ws, store, sender.sessionKey,budget);
+  let alive=true;
+  const heartbeat=setInterval(()=>{
+    if(!alive) return ws.terminate();
+    alive=false;
+    ws.ping();
+  },30000);
+  ws.on('pong',()=>{alive=true;});
+  ws.once('close',()=>clearInterval(heartbeat));
+  ws.on('message', (data, isBinary) => {
+    if(!budget.frame(Buffer.byteLength(data as Buffer))) return ws.terminate();
+    if (isBinary) {
+      sender.send({
+        type: 'error',
+        code: 'BINARY_NOT_SUPPORTED',
+        message: 'Only JSON text frames are accepted.',
+      });
+      return;
+    }
+    const text = data.toString();
+    if (text.length > GAME_CONFIG.server.maxMessageBytes) {
+      sender.send({
+        type: 'error',
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Message exceeds maximum allowed size.',
+      });
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      sender.send({
+        type: 'error',
+        code: 'INVALID_JSON',
+        message: 'Message could not be parsed as JSON.',
+      });
+      return;
+    }
+
+    const result = validateIncomingMessage(parsed);
+    if (!result.ok) {
+      sender.send({
+        type: 'error',
+        code: 'INVALID_MESSAGE',
+        message: result.error,
+      });
+      return;
+    }
+
+    roomManager.handleMessage(sender, result.value as ClientToServerMessage);
+  });
+
+  ws.on('close', () => {
+    roomManager.handleDisconnect(sender);
+  });
+
+  ws.on('error', () => {
+    roomManager.handleDisconnect(sender);
+  });
+});
+
+const cleanupTimer = setInterval(() => {
+  roomManager.cleanupExpiredRooms();
+}, GAME_CONFIG.server.cleanupIntervalMs);
+cleanupTimer.unref();
+
+server.listen(port, '0.0.0.0', () => {
+  const lanIps = getLanAddresses();
+  console.log(`PhonePadel relay server listening on http://localhost:${port} (ws: /ws)`);
+  if (publicUrlEnv) {
+    console.log(`Public URL configured: ${publicUrlEnv}`);
+  } else if (lanIps.length > 0) {
+    console.log(`LAN URLs: ${lanIps.map((ip) => `http://${ip}:${port}`).join(', ')}`);
+  }
+  if (!fs.existsSync(distDir)) {
+    console.log('Note: dist/ not built yet — use Vite dev server for frontend during development.');
+  }
+});

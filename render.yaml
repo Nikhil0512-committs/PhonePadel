@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: phonepadel
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24.14.1"
+      - key: NODE_ENV
+        value: production
+      - key: PHONEPADEL_DATABASE_URL
+        sync: false

@@ -1,0 +1,211 @@
+import { Stamina } from '../src/shared/stamina';
+import { VolleyMomentum } from '../src/shared/rules';
+import { MatchCommentary } from '../src/screen/commentary';
+import { describe, expect, it, vi } from 'vitest';
+import { PhonePadelScreenApp } from '../src/screen/main';
+import { ControllerRtcLink } from '../src/shared/rtcPeer';
+import { ScreenPeerLink } from '../src/shared/peerLink';
+
+const swing = {
+  seq: 1, time: 200, strikeTime: 100, emitTime: 200,
+  power: 0.64, side: 'forehand', faceAngle: 0, lift: 0.08, source: 'sensor',
+};
+
+// Exercise the actual game loop handlers without starting WebGL or matchmaking.
+function game(slot = 1) {
+  const z = slot === 1 ? 5 : -5;
+  return Object.assign(Object.create(PhonePadelScreenApp.prototype), {
+    momentum:new VolleyMomentum(), commentary: new MatchCommentary(), phase: 'match', mode: 'online_1v1', difficulty: 'medium',
+    rallyId: 1, ballFlightId: 1, rallyHistory: [],
+    seenSwingIds: new Set(), seenSwingOrder: [],
+    rules: { lastHitter: 3 - slot, shotCountInRally: 1, bouncedInOpponentHalf: false, rallyCount: 1 },
+    p1Pos: { x: 0, y: 0, z: 5 }, p2Pos: { x: 0, y: 0, z: -5 },
+    ball: { active: true, pos: { x: 0, y: 0.7, z }, vel: { x: 0, y: 1, z: z * 2 }, topspin: 0, sidespin: 0 },
+    playerCharacter: 'jake', cpuCharacter: 'maya', superCharge: 0, p2SuperCharge: 0,
+    matchStats: { shotCounts: {}, fastestShotKmh: 0, p1Hits: 0, p1PerfectHits: 0 },
+    p2Hits: 0, p2PerfectHits: 0, triggerHitJuice: vi.fn(),
+    courtScene: { triggerSwingAnim: vi.fn(), setShotColor: vi.fn(), sweetSpot:vi.fn() },
+    audio:{playSweetSpot:vi.fn()},
+    sendPlayerFeedback: vi.fn(), sendHostBallEvent: vi.fn(), sendHostState: vi.fn(),
+    broadcastState: vi.fn(), showShotPopup: vi.fn(),
+  });
+}
+
+describe('phone inputs', () => {
+  it('filters redundant packets but accepts restarted sequences', () => {
+    const app = game();
+    expect(app.acceptIncomingSwing(swing)).toBe(true);
+    expect(app.acceptIncomingSwing({ ...swing })).toBe(false);
+    expect(app.acceptIncomingSwing({ ...swing, time: 42 })).toBe(true);
+  });
+
+  it.each([1, 2])('waits for the bounce then uses live contact once for P%i', slot => {
+    const app = game(slot);
+    app.rules.shotCountInRally = slot;
+    app.handleMatchSwing(slot, swing, 80);
+    const key = slot === 1 ? 'bufferedSwing' : 'p2BufferedSwing';
+    const pending = app[key];
+    expect(pending).toBeTruthy();
+    app.tryBufferedSwing(slot, false);
+    expect(app[key]).toBe(pending);
+    app.rules.bouncedInOpponentHalf = true;
+    app.resolveStrikeSnapshot = vi.fn();
+    app.tryBufferedSwing(slot, false);
+    app.tryBufferedSwing(slot, false);
+    expect(app.resolveStrikeSnapshot).not.toHaveBeenCalled();
+    expect(app.ball.vel.z * app.ball.pos.z).toBeLessThan(0);
+    expect(app.sendHostBallEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('expires early swings and never carries them to another flight', () => {
+    const app = game();
+    app.handleMatchSwing(1, swing, 0);
+    app.bufferedSwing.expiresAtMs = -1;
+    app.tryBufferedSwing(1, false);
+    expect(app.bufferedSwing).toBeNull();
+    expect(app.sendPlayerFeedback).toHaveBeenCalledOnce();
+    app.handleMatchSwing(1, swing, 0);
+    app.bumpBallFlight();
+    expect(app.bufferedSwing).toBeNull();
+  });
+
+  it('does not strike an outgoing wall shot twice', () => {
+    const app = game();
+    app.ball.vel.z = -8;
+    app.handleWallRallySwing(swing, 0);
+    expect(app.ball.vel.z).toBe(-8);
+    expect(app.courtScene.triggerSwingAnim).not.toHaveBeenCalled();
+  });
+
+  it('holds the contact position after the first bounce', () => {
+    const app = game();
+    app.keysDown = new Set();
+    app.rules.bouncedInOpponentHalf = true;
+    app.firstBounceZ = 4.35;
+    app.updateAutoMovement(1 / 60, false);
+    expect(app.p1Pos.z).toBeCloseTo(5);
+  });
+
+  it.each(['move_input', 'guest_move'])('orders all %s transitions', type => {
+    const ctrl = { readyState: 'open', send: vi.fn() };
+    const fast = { readyState: 'open', send: vi.fn() };
+    const proto = type === 'move_input' ? ControllerRtcLink.prototype : ScreenPeerLink.prototype;
+    const link = Object.assign(Object.create(proto), { ctrl, fast });
+    for (const dir of [-1, 0, 1, 0]) link.send({ type, dir });
+    expect(ctrl.send.mock.calls.map(([msg]) => JSON.parse(msg).dir)).toEqual([-1, 0, 1, 0]);
+    expect(fast.send).not.toHaveBeenCalled();
+  });
+});
+
+import { shotPresets } from '../src/shared/shotPresets';
+import { predictFirstLanding } from '../src/shared/physics';
+
+it.each(Object.entries(shotPresets))('plays the %s tap preset from either end', (shotHint, preset) => {
+  for (const slot of [1, 2]) {
+    const app = game(slot);
+    app.rules.shotCountInRally = 4;
+    app.rules.bouncedInOpponentHalf = shotHint !== 'volley';
+    if (shotHint === 'smash' || shotHint === 'bandeja') app.ball.pos.y = 1.9;
+    app.handleMatchSwing(slot, { ...swing, ...preset, shotHint, source: 'touch' }, 0);
+    if (shotHint !== 'auto') expect(app.courtScene.setShotColor).toHaveBeenCalledWith(shotHint,slot);
+    const landing = predictFirstLanding(app.ball);
+    expect(landing.found).toBe(true);
+    expect(landing.pos.z * app.ball.pos.z).toBeLessThan(0);
+  }
+});
+
+it.each([true, false])('matches arena scores to viewer order (guest=%s)', guest => {
+  const app = game();
+  app.isOnlineGuest = guest;
+  app.rules.p1 = 8;
+  app.rules.p2 = 11;
+  app.courtScene.setArenaScoreboard = vi.fn();
+  app.syncArenaScoreboard();
+  const [, mine, , theirs] = app.courtScene.setArenaScoreboard.mock.calls[0];
+  expect([mine, theirs]).toEqual(guest ? [11, 8] : [8, 11]);
+});
+
+it('keeps the displayed guest ball continuous during corrections and ignores older flights', () => {
+  const app = game();
+  app.isOnlineGuest = true;
+  app.lastAppliedEventSeq = 1;
+  app.lastAppliedSnapSeq = 0;
+  app.guestCorrection = { x: 0, y: 0, z: 0 };
+  app.prevBallPos = { ...app.ball.pos, z: 4.9 };
+  const snap = {
+    type: 'host_snap', seq: 1, rallyId: 1, ballFlightId: 1,
+    p1Pos: app.p1Pos, p2Pos: app.p2Pos, ballActive: true,
+    ballPos: { ...app.ball.pos, z: 5.2 }, ballVel: { ...app.ball.vel },
+    topspin: 0, sidespin: 0,
+  };
+  app.handlePeerData(snap);
+  expect(app.ball.pos.z).toBeGreaterThan(5);
+  expect(app.ball.pos.z + app.guestCorrection.z).toBeCloseTo(5);
+  expect(app.prevBallPos.z + app.guestCorrection.z).toBeCloseTo(4.9);
+  app.handlePeerData({ ...snap, seq: 2, ballFlightId: 0, ballActive: false });
+  expect(app.ball.active).toBe(true);
+});
+
+it('retains early LAN candidates and falls back when an open channel loses its route', async () => {
+  const addIceCandidate = vi.fn();
+  class Peer {
+    addIceCandidate = addIceCandidate;
+    addEventListener = vi.fn();
+    setRemoteDescription = vi.fn();
+    createAnswer = async () => ({sdp:'local-answer'});
+    setLocalDescription = vi.fn();
+  }
+  vi.stubGlobal('RTCPeerConnection', Peer);
+  try {
+    const phone = new ControllerRtcLink({sendSignal:vi.fn(),onState:vi.fn(),onMessage:vi.fn(),onRtt:vi.fn()});
+    const candidate = {candidate:'test-local-candidate'};
+    await phone.handleIce(candidate);
+    await phone.handleOffer('offer');
+    expect(addIceCandidate).toHaveBeenCalledWith(candidate);
+    const send = vi.fn();
+    Object.assign(phone,{pc:{connectionState:'disconnected'}, ctrl:{readyState:'open',send}});
+    expect(phone.send({type:'move_input',dir:0})).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('reuses flight predictions until the next contact or collision',()=>{
+  const app=game();
+  const first=app.nextLanding(false);
+  expect(app.nextLanding(false)).toBe(first);
+  app.ball.vel.x=3;
+  app.bumpBallFlight();
+  const next=app.nextLanding(false);
+  expect(next).not.toBe(first);
+  expect(next.pos.x).toBeGreaterThan(first.pos.x);
+  app.invalidateFlightPrediction();
+  expect(app.nextLanding(false)).not.toBe(next);
+});
+
+it('requires readiness for host starts and fresh mutual consent for each rematch',()=>{
+  const a=game();
+  Object.assign(a,{phase:'lobby',guestConnected:true,guestReady:false,p1Ready:false});
+  expect(()=>a.startSelectedMode()).not.toThrow();
+  expect(a.phase).toBe('lobby');
+  a.phase='result';
+  a.startSelectedMode=vi.fn();
+  a.requestNextGame(2);
+  a.requestNextGame(2);
+  expect(a.startSelectedMode).not.toHaveBeenCalled();
+  a.requestNextGame(1);
+  expect(a.startSelectedMode).toHaveBeenCalledOnce();
+});
+
+it.each([1,2])('awards a sweet spot once for a legal perfect return by P%i',slot=>{
+  const a=game(slot);
+  a.rules.bouncedInOpponentHalf=true;
+  a.stamina={1:new Stamina('jake'),2:new Stamina('maya')};
+  const contact=vi.spyOn(a.stamina[slot],'contact');
+  a.handleMatchSwing(slot,swing,0,undefined,true);
+  a.handleMatchSwing(slot,swing,0,undefined,true);
+  expect(contact).toHaveBeenCalledWith(swing.power,expect.any(String),true);
+  expect(contact).toHaveBeenCalledOnce();
+  expect(a.courtScene.sweetSpot).toHaveBeenCalledOnce();
+  expect(a.audio.playSweetSpot).toHaveBeenCalledOnce();
+  expect(a.sendHostBallEvent).toHaveBeenCalledWith('hit',expect.objectContaining({timing:'PERFECT'}));
+});

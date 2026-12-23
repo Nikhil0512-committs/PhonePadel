@@ -1,0 +1,39 @@
+.book-open, .game-book button {
+  background:#183a4f; color:#ecf7ff; border:1px solid #ffffff24;
+  padding:9px 14px; border-radius:11px; cursor:pointer; font:700 14px system-ui;
+}
+.book-open:hover,.game-book button:hover { background:#205064; }
+dialog.game-book {
+  box-sizing:border-box; padding:clamp(14px,3vw,26px); width:min(720px,95vw);
+  max-width:none; height:min(710px,94dvh); max-height:none; margin:auto;
+  color:#f7fcff; background:#0b2232; border:1px solid #ffffff35;
+  border-radius:22px; box-shadow:0 25px 90px #020d1bab; font:16px/1.5 system-ui;
+  text-align:left; overflow:hidden;
+}
+.game-book[open] {display:flex;flex-direction:column;gap:14px}
+.game-book::backdrop {background:#01131ee0}
+.game-book header,.game-book nav {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.game-book header {justify-content:space-between}
+.game-book h2,.game-book h3 {margin:0;color:#fff;letter-spacing:-.02em}
+.game-book h2 {font-size:26px}
+.game-book h3 {font-size:17px}
+.game-book input {width:100%;border:1px solid #ffffff30;background:#071924;color:white;border-radius:11px;padding:11px 14px;font:inherit}
+.game-book input::placeholder {color:#a9c6d7}
+.game-book nav button {flex:1;padding:8px 10px}
+.game-book button[aria-pressed=true] {color:#082b28;background:#52edb2}
+.book-body {overflow-y:auto;overscroll-behavior:contain;min-height:0;padding-right:9px;scrollbar-color:#47687a transparent}
+.game-book article {padding:13px 0;border-top:1px solid #ffffff1a}
+.game-book p {margin:4px 0;color:#c8deea;font-size:15px}
+.book-topic {color:#56e7af;font-weight:800;padding-block:10px}
+.book-court {display:block;width:min(100%,310px);margin:10px auto 0}
+@media(max-width:580px) {
+  .game-book nav {display:grid;grid-template-columns:repeat(3,1fr)}
+  .game-book nav button {padding:7px 3px;font-size:13px}
+  .game-book[open] {gap:9px}
+}
+@media(max-height:480px) {
+  .game-book[open] {display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto minmax(0,1fr);gap:6px}
+  .game-book nav,.book-body {grid-column:1/-1}
+  .game-book h2 {font-size:19px}
+  .game-book input {padding:6px}
+}
