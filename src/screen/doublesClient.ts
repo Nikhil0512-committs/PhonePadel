@@ -1,6 +1,6 @@
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
-import { showLineup } from './lineup.js';
+import { hideLineup, showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { PacketTiming, contacts } from './playback.js';
@@ -43,6 +43,7 @@ export class DoublesClient {
   private previousContact?: {time:number; pos:Vec3};
   private lastDir=0;
   private status='';
+  private introEnd=0;
   private closed=false;
   private viewKey='';
   private qr='';
@@ -108,10 +109,10 @@ export class DoublesClient {
         this.lobby=l;
         if(l.playing && this.sceneReady) l.seats.forEach((s,i)=>{if(!l.king || !(i%2)) this.scene.setAvatarHand(this.rig(i),s!.hand);});
         sessionStorage.setItem(storageKey,l.code+':'+l.token);
-        if(!l.playing) {this.current=undefined;this.frames=[];this.sceneReady=false;}
+        if(!l.playing) {hideLineup();this.current=undefined;this.frames=[];this.sceneReady=false;}
         if(l.playing && !this.sceneReady) {
           const teamFaces=(offset:number)=>(l.king?[offset]:[offset,offset+1]).map(i=>l.seats[i]!.character);
-          showLineup(teamFaces(0),teamFaces(2));
+          this.introEnd=showLineup(teamFaces(0),teamFaces(2),l.introMs??0);
           this.scene.setTheme(l.theme);
           this.scene.setDoubles(!l.king);
           this.scene.setViewPlayer(l.king && l.me%2 ? 1 : team(l.me));
@@ -177,7 +178,7 @@ export class DoublesClient {
     this.settings.hand=hand;
     this.send({type:'hand',hand});
   }
-  swing(swing:SwingEvent) { if(this.current && !this.current.paused) this.send({...swing,type:'swing'}); }
+  swing(swing:SwingEvent) { if(performance.now()>=this.introEnd && this.current && !this.current.paused) this.send({...swing,type:'swing'}); }
   action(type:string) {
     this.audio.unlock();
     const l=this.lobby;
@@ -189,6 +190,7 @@ export class DoublesClient {
       return;
     }
     if(type==='leave' || type==='quit') {
+      hideLineup();
       this.closed=true;
       this.send({type:'leave'});
       this.ws?.close();
@@ -385,6 +387,7 @@ export class DoublesClient {
     }
     while(this.frames.length>2 && this.frames[1]!.time<=this.renderTime) this.frames.shift();
     const a=this.frames[0]!,f=this.frames[1]??a;
+    if(performance.now()<this.introEnd) dir=0;
     if(dir!==this.lastDir || f.paused) {
       if(!f.paused) this.send({type:'move',dir});
       this.lastDir=f.paused?0:dir;

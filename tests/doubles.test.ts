@@ -224,3 +224,18 @@ it('keeps unlocked co-op stages across a partner change',()=>{
   room.remove(1);
   expect(room.options.stage).toBe(1);
 });
+
+it('holds the serve clock for the three-second rules intro on every round',()=>{
+  const room=new Room('012303',create(true).options);
+  for(let round=0;round<2;round++){
+    room.startRound();
+    const game=room.game!;
+    const seconds=game.frame().serveSeconds;
+    room.update(room.introEnd-1);
+    expect(game.time).toBe(0);
+    expect(game.frame().serveSeconds).toBe(seconds);
+    room.update(room.introEnd+50);
+    expect(game.time).toBeGreaterThan(0);
+    expect(game.time).toBeLessThanOrEqual(.051);
+  }
+});

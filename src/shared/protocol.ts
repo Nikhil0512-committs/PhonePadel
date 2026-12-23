@@ -295,6 +295,7 @@ export interface HostStateMessage {
   series?: { p1: number; p2: number };
   matchId?: string;
   type: 'host_state';
+  introMs?:number;
   phase: GamePhase;
   mode: GameMode;
   ruleset: CourtRuleset;
@@ -1319,6 +1320,7 @@ export function validatePeerDataMessage(raw: unknown): ValidationResult<PeerData
       }
       const msg: HostStateMessage = {
         type: 'host_state', gear:cosmeticIds(raw.gear),
+        introMs: isNumInRange(raw.introMs,0,3000) ? raw.introMs : undefined,
         bestOf: raw.bestOf===3 || raw.bestOf===5 ? raw.bestOf : 1,
         series: isRecord(raw.series) && isNumInRange(raw.series.p1,0,9999) && isNumInRange(raw.series.p2,0,9999)
           ? { p1: Math.floor(raw.series.p1), p2: Math.floor(raw.series.p2) } : undefined,

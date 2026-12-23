@@ -1,3 +1,4 @@
+import { introDurationMs, remainingIntro } from '../src/shared/gameIntro.js';
 import type { SocketBudget } from './limits.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
@@ -19,6 +20,7 @@ export class Room {
   series:[number,number]=[0,0];
   crowns=[0,0,0,0];
   round=0;
+  introEnd=0;
   startRound() {
     const o=this.options, previous=this.game;
     if (o.king && previous?.rules.winner) {
@@ -42,6 +44,7 @@ export class Room {
     this.game=new DoublesGame({...o},this.seats.map(s=>s?.character ?? 'jake'));
     this.seats.forEach((s,i)=>{if(s){s.reward=undefined;s.ready=!s.token || i===this.host;}});
     this.tick=performance.now();
+    this.introEnd=this.tick+introDurationMs;
   }
   finishRound(g:DoublesGame) {
     if(!g.rules.winner) return;
@@ -81,7 +84,7 @@ export class Room {
     const seats = this.seats.map(s=> s && ({name:s.name,gear:s.gear,character:s.character,hand:s.hand,ready:s.ready,online:s.online}));
     this.seats.forEach((s,me)=>{
       if (!s?.socket) return;
-      send(s.socket,{...this.options,series:this.series,crowns:this.crowns,round:this.round,
+      send(s.socket,{...this.options,introMs:this.game?remainingIntro(this.introEnd):0,series:this.series,crowns:this.crowns,round:this.round,
         cleared:this.game && challengeCleared(this.game),code:this.code,seats,host:this.host,playing:!!this.game,me,token:s.token,ranked:this.ranked,reward:s.reward} satisfies Lobby);
     });
     this.broadcast();
@@ -115,7 +118,8 @@ export class Room {
     this.seats.forEach((s,i)=>{ if (s?.expires && now>s.expires) this.remove(i); });
     const g = this.game;
     this.tick = Math.max(this.tick, now-100);
-    if (!g || g.paused || g.rules.winner) { this.tick=now; return; }
+    if (!g || g.paused || g.rules.winner || now<this.introEnd) { this.tick=now; return; }
+    this.tick=Math.max(this.tick,this.introEnd);
     const step = GAME_CONFIG.ball.fixedDt*1000;
     while (this.tick+step<=now) { this.tick+=step; g.step(); }
     if(g.rules.winner) { this.finishRound(g); this.sync(); }
@@ -216,7 +220,8 @@ export function attachDoubles(ws: WebSocket, db?:Store, key?:string,budget?:Sock
       room.seats.every((s,j)=>s?.online || room!.watching(j))) {
       g.paused=!g.paused;
       g.move.fill(0);
-    } else if (g && !room.watching(i) && m.type==='swing') {
+    } else if (g && remainingIntro(room.introEnd) && (m.type==='swing' || m.type==='move')) return;
+    else if (g && !room.watching(i) && m.type==='swing') {
       const result=validateIncomingMessage(m);
       if (result.ok && result.value.type==='swing') g.swing(i,result.value);
       return;

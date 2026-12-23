@@ -1636,10 +1636,27 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 }
 .duo-energy{grid-template-columns:24px 1fr 24px 1fr;gap:2px 5px}
 .duo-face{width:24px;align-self:center}
-.lineup-intro,.final-score,.xp-line{display:flex;align-items:center;justify-content:center;gap:12px}
-.lineup-intro{position:fixed;top:27%;left:50%;transform:translateX(-50%);z-index:23;background:#071e30f5;border:1px solid #73ffce;border-radius:22px;font-size:26px;color:#53f0bd;cursor:pointer;box-shadow:0 15px 45px #00131f80;padding:10px 20px 20px}
-.lineup-intro small{position:absolute;bottom:5px;font-size:12px;color:#aed6ef}
-.lineup-intro img{width:min(15vw,140px)}
+.final-score,.xp-line{display:flex;align-items:center;justify-content:center;gap:12px}
+.lineup-intro {
+  position:fixed; inset:50% auto auto 50%; transform:translate(-50%,-50%); z-index:23;
+  width:min(92vw,680px); overflow:hidden; border:1px solid #53f0bd90; border-radius:24px;
+  background:linear-gradient(135deg,#103746,#061927 75%); box-shadow:0 12px 80px #00131fc9;
+  display:grid; text-align:center; color:white; font-size:clamp(18px,3.8vw,32px);
+  font-weight:800; line-height:1.2; pointer-events:none;
+}
+.lineup-intro header {display:flex;align-items:center;justify-content:center;gap:10px;color:#53f0bd;font-size:.65em;padding:clamp(8px,3vh,26px) 0 0}
+.lineup-intro img {width:min(13vw,17vh,88px);aspect-ratio:1;object-fit:cover;border-radius:50%;background:#1b4054}
+.lineup-intro div {grid-area:2/1;padding:16px 12px 28px;animation:rule-first var(--duration) ease var(--elapsed) both}
+.lineup-intro div:last-child {animation-name:rule-next}
+.lineup-intro small {display:block;text-transform:uppercase;letter-spacing:.14em;font-size:.55em;color:#53f0bd;margin-bottom:10px}
+.lineup-intro::after {content:'';height:5px;background:#53f0bd;transform-origin:left;animation:rule-time var(--duration) linear var(--elapsed) both}
+@keyframes rule-first {0%,46%{transform:translateX(0)}54%,100%{transform:translateX(-100%)}}
+@keyframes rule-next {0%,46%{transform:translateX(100%)}54%,100%{transform:translateX(0)}}
+@keyframes rule-time {from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){
+  .lineup-intro div {animation:none;grid-area:auto;padding:10px 12px}
+  .lineup-intro::after {animation:none}
+}
 .final-score img{width:min(16vw,86px);border-radius:16px;background:#ffffff12}
 .xp-line{font-size:14px;color:#cde5f6;font-weight:750;width:100%}
 .xp-line div{width:38%;background:#35465b;border-radius:8px}

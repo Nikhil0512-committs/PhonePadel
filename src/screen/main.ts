@@ -1,6 +1,7 @@
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
-import { showLineup } from './lineup.js';
+import { remainingIntro, introDurationMs } from '../shared/gameIntro.js';
+import { hideLineup, showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
 import { Stamina, capacity, passives } from '../shared/stamina.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
@@ -282,6 +283,7 @@ export class PhonePadelScreenApp {
   private accumulator = 0;
   private lastFrameMs = 0;
   private pointResetTimerMs = 0;
+  private introEnd=0;
   private cpuServeDelayMs = 0;
   private opponentRead = new OpponentRead();
   private cpuMoveDelayMs = 0;
@@ -1655,7 +1657,7 @@ export class PhonePadelScreenApp {
       this.wallFeedTimerMs = 500;
     } else {
       this.phase = 'match';
-      showLineup([this.playerCharacter],[this.cpuCharacter]);
+      this.introEnd=showLineup([this.playerCharacter],[this.cpuCharacter],introDurationMs,this.ruleset==='padel_walls');
       const opener = (this.series.p1 + this.series.p2) % 2 ? 2 : 1;
       this.rules = createRulesState(opener, this.targetScore);
       this.ball.active = false;
@@ -1742,7 +1744,7 @@ export class PhonePadelScreenApp {
     aimOverrideX?: number,
     buffered = false,
   ): void {
-    if (this.phase !== 'match' || this.pointResetTimerMs > 0 || this.rules.winner) return;
+    if (this.phase !== 'match' || remainingIntro(this.introEnd) || this.pointResetTimerMs > 0 || this.rules.winner) return;
     const isP1 = slot === 1;
     const avatarPos = isP1 ? this.p1Pos : this.p2Pos;
     const oppDirSign = isP1 ? 1 : -1;
@@ -2802,7 +2804,7 @@ export class PhonePadelScreenApp {
   private sendHostState(banner?: string): void {
     if (this.isOnlineGuest || !this.peerLink || this.mode !== 'online_1v1') return;
     const msg: HostStateMessage = {
-      type: 'host_state', gear:equipped(),
+      type: 'host_state', gear:equipped(), introMs:remainingIntro(this.introEnd),
       series: { ...this.series }, bestOf:this.bestOf,
       matchId: this.record.id || undefined,
       phase: this.phase,
@@ -2900,6 +2902,7 @@ export class PhonePadelScreenApp {
   }
 
   private sendGuestSwing(swing: SwingEvent, phoneRttMs: number, aimOverrideX?: number): void {
+    if(remainingIntro(this.introEnd)) return;
     if (!this.isOnlineGuest || !this.peerLink) return;
     // Instant optimistic local paddle animation on Guest screen!
     if (this.phase === 'match') {
@@ -3040,7 +3043,7 @@ export class PhonePadelScreenApp {
           this.localDepth=0;
           this.guestTiming=new PacketTiming();
           this.analysis.partial=!!(msg.score.p1||msg.score.p2||msg.rallyCount);
-          if(!this.analysis.partial) showLineup([this.playerCharacter],[this.cpuCharacter]);
+          this.introEnd=showLineup([this.playerCharacter],[this.cpuCharacter],msg.introMs??0,msg.ruleset==='padel_walls');
           document.querySelector<HTMLDialogElement>('dialog.analysis')?.close();
         }
         this.phase = msg.phase;
@@ -3330,6 +3333,11 @@ export class PhonePadelScreenApp {
       requestAnimationFrame(this.loop);
       return;
     }
+    if(this.introEnd && (performance.now()>=this.introEnd || (this.phase!=='match' && this.phase!=='paused'))) {
+      this.introEnd=0;
+      hideLineup();
+      this.hudStateDirty=true;
+    }
     let frameDt = baseDt;
     if (this.slowMoTimerMs > 0) {
       this.slowMoTimerMs -= baseDt * 1000;
@@ -3552,7 +3560,7 @@ export class PhonePadelScreenApp {
     const isWall = this.phase === 'wall_rally';
 
     // Handle point reset delay (match mode)
-    if (!isWall && this.rules.winner) return;
+    if (!isWall && (this.rules.winner || remainingIntro(this.introEnd))) return;
     if(!isWall && (this.pointResetTimerMs>0 || this.rules.awaitingServe)) {
       this.stamina?.[1].rest(dt);
       this.stamina?.[2].rest(dt);
@@ -4248,7 +4256,6 @@ export class PhonePadelScreenApp {
     const curServer: PlayerSlot = isGuest ? this.guestWhoServes : this.rules.server;
     const curServeSide = (isGuest ? this.guestServeSide : getServeSide(this.rules)).toUpperCase();
     const curAwaitingServe = isGuest ? this.guestAwaitingServe : this.rules.awaitingServe;
-    if(!curAwaitingServe) document.querySelector<HTMLButtonElement>('.lineup-intro')?.click();
     const mySlot: PlayerSlot = isGuest ? 2 : 1;
     const oppCharName = this.getCharProfile(this.cpuCharacter).name.toUpperCase();
     const myChar = this.getCharProfile(this.playerCharacter);
@@ -4295,7 +4302,7 @@ export class PhonePadelScreenApp {
         </div>
       `;
 
-    const showServePrompt =
+    const showServePrompt = !remainingIntro(this.introEnd) &&
       !isWall &&
       this.phase === 'match' &&
       curAwaitingServe &&

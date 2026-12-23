@@ -1,27 +1,40 @@
-// Cosmetic only. Never hold the serve clock or intercept a player's input.
+import { introDurationMs } from '../shared/gameIntro.js';
 import type { CharacterId } from '../shared/types.js';
 
-export function showLineup(left:CharacterId[],right:CharacterId[]) {
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  document.querySelector<HTMLButtonElement>('.lineup-intro')?.click();
-  const banner=document.createElement('button');
+let timeout:number | undefined;
+export function hideLineup() {
+  window.clearTimeout(timeout);
+  document.querySelector('.lineup-intro')?.remove();
+}
+
+export function showLineup(left:CharacterId[],right:CharacterId[],ms:number,glass=false) {
+  hideLineup();
+  if(ms<=0) return 0;
+  const end=performance.now()+ms;
+  const banner=document.createElement('section');
   banner.className='lineup-intro';
-  banner.title='Skip introduction';
+  banner.setAttribute('role','status');
+  banner.style.setProperty('--elapsed',(ms-introDurationMs)+'ms');
+  banner.style.setProperty('--duration',introDurationMs+'ms');
   const face=(id:CharacterId)=>{
     const img=new Image();
     img.src=`/portraits/${id}.webp`;
     img.alt=id;
     return img;
   };
-  const vs=document.createElement('b');
-  vs.textContent='VS';
-  const skip=document.createElement('small');
-  skip.textContent='Skip';
-  banner.append(...left.map(face),vs,...right.map(face),skip);
+  const teams=document.createElement('header');
+  teams.append(...left.map(face),'VS',...right.map(face));
+  const slide=(label:string,text:string)=>{
+    const card=document.createElement('div');
+    const title=document.createElement('small');
+    title.textContent=label;
+    card.append(title,text);
+    return card;
+  };
+  banner.append(teams,slide('01 / 02   ·   Serve','Serve diagonally past the kitchen.'),
+    glass ? slide('02 / 02   ·   Glass','Bounce in court before hitting glass.')
+          : slide('02 / 02   ·   Two-bounce rule','Let the serve and return bounce.'));
   document.body.append(banner);
-  const events=new AbortController();
-  const hide=()=>{events.abort();banner.remove();};
-  for(const key of ['keydown','pointerdown']) window.addEventListener(key,hide,{signal:events.signal});
-  banner.onclick=hide;
-  window.setTimeout(hide,950);
+  timeout=window.setTimeout(hideLineup,ms);
+  return end;
 }

@@ -39,6 +39,7 @@ export interface Frame {
   bounce: { id: number; pos: Vec3 } | null;
 }
 export interface Lobby extends Options {
+  introMs?:number;
   code: string;
   seats: (Member | null)[];
   host: number;
