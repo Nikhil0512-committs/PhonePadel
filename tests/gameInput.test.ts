@@ -114,6 +114,42 @@ it.each(Object.entries(shotPresets))('plays the %s tap preset from either end', 
   }
 });
 
+it.each(Object.entries(shotPresets))('accepts a live %s when network history is too early', (shotHint,preset)=>{
+  for(const slot of [1,2]){
+    const app=game(slot);
+    app.rules.shotCountInRally=4;
+    app.rules.bouncedInOpponentHalf=shotHint!=='volley';
+    if(shotHint==='bandeja'||shotHint==='smash') app.ball.pos.y=1.9;
+    app.resolveStrikeSnapshot=()=>({avatarPos:slot===1?app.p1Pos:app.p2Pos,
+      ballPos:{...app.ball.pos,z:slot===1?1:-1},ballVel:app.ball.vel,usedHistory:true});
+    app.handleMatchSwing(slot,{...swing,...preset,shotHint},160);
+    expect(app.rules.lastHitter).toBe(slot);
+    if(shotHint!=='auto') expect(app.courtScene.setShotColor).toHaveBeenCalledWith(shotHint,slot);
+    expect(app.sendPlayerFeedback).toHaveBeenCalledOnce();
+    const landing=predictFirstLanding(app.ball);
+    expect(landing.found && landing.pos.z*app.ball.pos.z<0).toBe(true);
+  }
+});
+
+it('keeps late bounce effects without replaying old ball positions',()=>{
+  const app=game(2);
+  Object.assign(app,{isOnlineGuest:true,lastAppliedEventSeq:1,lastAppliedSnapSeq:0,
+    guestCorrection:{x:0,y:0,z:0},prevBallPos:{...app.ball.pos}});
+  app.audio.playBounce=vi.fn();
+  app.courtScene.spawnBounceRipple=vi.fn();
+  const frame={type:'host_snap',seq:4,eventSeq:2,rallyId:1,ballFlightId:1,
+    p1Pos:app.p1Pos,p2Pos:app.p2Pos,ballActive:true,ballPos:{...app.ball.pos},
+    ballVel:{...app.ball.vel},topspin:0,sidespin:0};
+  app.handlePeerData(frame);
+  app.applyGuestBallEvent({seq:2,eventKind:'bounce',active:true,rallyId:1,ballFlightId:1,
+    pos:{x:0,y:0,z:-4},vel:frame.ballVel,topspin:0,sidespin:0});
+  expect(app.ball.pos.z).toBe(-5);
+  expect(app.audio.playBounce).toHaveBeenCalledOnce();
+  app.lastAppliedEventSeq=3;
+  app.handlePeerData({...frame,seq:5,ballPos:{x:0,y:1,z:-3}});
+  expect(app.ball.pos.z).toBe(-5);
+});
+
 it.each([true, false])('matches arena scores to viewer order (guest=%s)', guest => {
   const app = game();
   app.isOnlineGuest = guest;

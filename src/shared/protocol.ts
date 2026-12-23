@@ -360,6 +360,7 @@ export interface HostSnapMessage {
   energy?: [number,number];
   type: 'host_snap';
   sampledAt?: number;
+  eventSeq?: number;
   seq: number;
   rallyId: number;
   ballFlightId: number;
@@ -1428,6 +1429,7 @@ export function validatePeerDataMessage(raw: unknown): ValidationResult<PeerData
         ok: true,
         value: {
           type: 'host_snap',
+          ...(isNumInRange(raw.eventSeq,0,Number.MAX_SAFE_INTEGER)?{eventSeq:Math.floor(raw.eventSeq)}:{}),
           ...(isNumInRange(raw.sampledAt,0,Number.MAX_SAFE_INTEGER)?{sampledAt:raw.sampledAt}:{}),
           seq: Math.floor(raw.seq),
           rallyId: Math.floor(raw.rallyId),

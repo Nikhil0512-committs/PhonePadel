@@ -196,6 +196,7 @@ export class PhonePadelScreenApp {
   private lastSnapshotArrival=0;
   private localDepth=0;
   private lastAppliedSnapSeq = 0;
+  private lastSnapshotEvent = 0;
   private lastAppliedEventSeq = 0;
   private lastGuestMoveSent: MoveDir = 0;
   private guestAwaitingServe = true;
@@ -631,6 +632,7 @@ export class PhonePadelScreenApp {
     this.localDepth=0;
     this.p2Hand=this.p1Hand;
     this.lastAppliedSnapSeq = 0;
+    this.lastSnapshotEvent = 0;
     this.lastAppliedEventSeq = 0;
     this.analysis=new MatchAnalysis();
     this.courtScene.setMode('match');
@@ -1823,11 +1825,16 @@ export class PhonePadelScreenApp {
     // 2. Rally return swing
     if (!this.ball.active || this.rules.lastHitter === slot) return;
 
-    const snap = buffered
-      ? { avatarPos, ballPos: this.ball.pos, ballVel: this.ball.vel, usedHistory: true }
-      : this.resolveStrikeSnapshot(swing, rttMs, slot);
+    const live = { avatarPos, ballPos:this.ball.pos, ballVel:this.ball.vel, usedHistory:true };
+    let snap = buffered ? live : this.resolveStrikeSnapshot(swing, rttMs, slot);
     const timingRtt = snap.usedHistory ? 0 : rttMs;
-    const timingInfo = this.measureTimingToAvatar(snap.avatarPos, slot, timingRtt, snap.ballPos, snap.ballVel);
+    let timingInfo = this.measureTimingToAvatar(snap.avatarPos, slot, timingRtt, snap.ballPos, snap.ballVel);
+    // A latency estimate can place the swing before contact. Check the live
+    // pose before queuing or missing, using normal reach and no extra allowance.
+    if (!buffered && snap.usedHistory && (!timingInfo.valid || snap.ballPos.z*oppDirSign<=0)) {
+      snap=live;
+      timingInfo=this.measureTimingToAvatar(avatarPos,slot,0);
+    }
     if (!timingInfo.valid || snap.ballPos.z * oppDirSign <= 0 || this.ball.pos.z * oppDirSign <= 0) {
       // Swing input buffer bound strictly to current rallyId & ballFlightId.
       const stillApproaching =
@@ -2873,6 +2880,7 @@ export class PhonePadelScreenApp {
       {
         type: 'host_snap',
         sampledAt:nowMs,
+        eventSeq:this.onlineEventSeq-1,
         energy:this.energyLevels(),
         seq: this.onlineSnapSeq++,
         rallyId: this.rallyId,
@@ -2980,9 +2988,8 @@ export class PhonePadelScreenApp {
             durationMs: s.durationMs,
           };
           if (!this.acceptIncomingSwing(incoming, 2)) return;
-          // Guest views the ball one transit behind the host, then sends the
-          // stroke back. Rewind both legs within the existing history limit.
-          const totalRtt = 2*(this.peerLink?.getRttMs() ?? 0) + msg.rttMs;
+          // resolveStrikeSnapshot converts round trips to one-way travel.
+          const totalRtt = (this.peerLink?.getRttMs() ?? 0) + msg.rttMs;
           this.handleMatchSwing(2, incoming, totalRtt, msg.aimOverrideX);
           break;
         }
@@ -3107,6 +3114,7 @@ export class PhonePadelScreenApp {
         break;
       case 'host_snap': {
         if (msg.seq <= this.lastAppliedSnapSeq) return;
+        if (msg.eventSeq!==undefined && msg.eventSeq<this.lastAppliedEventSeq) return;
         if (this.lastAppliedEventSeq > 0 && msg.ballFlightId < this.ballFlightId) return;
         const timing = this.guestTiming ??= new PacketTiming();
         const interval=msg.sampledAt!==undefined && this.previousSample!==undefined
@@ -3116,6 +3124,7 @@ export class PhonePadelScreenApp {
         this.lastSnapshotArrival=performance.now();
         timing.sample(interval,this.lastSnapshotArrival/1000);
         this.lastAppliedSnapSeq = msg.seq;
+        this.lastSnapshotEvent = msg.eventSeq??0;
         if(msg.energy) this.guestEnergy=msg.energy;
         const tracks=this.remoteTracks??=[new AvatarTrack(),new AvatarTrack()];
         tracks[0].receive(this.p1Pos,msg.p1Pos,interval,msg.ballActive);
@@ -3187,15 +3196,19 @@ export class PhonePadelScreenApp {
     }
     // A late reliable event still counts for stats, but mustn't rewind a newer shot.
     if(this.lastAppliedSnapSeq>0 && msg.ballFlightId<this.ballFlightId) return;
-    this.guestCorrection = { x: 0, y: 0, z: 0 };
-    this.rallyId = msg.rallyId;
-    this.ballFlightId = msg.ballFlightId;
-    this.ball.active = msg.active;
-    this.ball.pos = { ...msg.pos };
-    this.prevBallPos = { ...msg.pos };
-    this.ball.vel = { ...msg.vel };
-    this.ball.topspin = msg.topspin;
-    this.ball.sidespin = msg.sidespin;
+    // A snapshot can overtake a reliable effect on the other channel.
+    // Preserve the audio and particles without rewinding the ball.
+    if(msg.seq>(this.lastSnapshotEvent??0)) {
+      this.guestCorrection = { x: 0, y: 0, z: 0 };
+      this.rallyId = msg.rallyId;
+      this.ballFlightId = msg.ballFlightId;
+      this.ball.active = msg.active;
+      this.ball.pos = { ...msg.pos };
+      this.prevBallPos = { ...msg.pos };
+      this.ball.vel = { ...msg.vel };
+      this.ball.topspin = msg.topspin;
+      this.ball.sidespin = msg.sidespin;
+    }
 
     if (msg.eventKind === 'serve' || msg.eventKind === 'hit') {
       const shot = msg.shotType ?? 'drive';
@@ -3320,7 +3333,7 @@ export class PhonePadelScreenApp {
     this.updateNetwork(nowMs);
     const rawDt = (nowMs - this.lastFrameMs) / 1000;
     this.lastFrameMs = nowMs;
-    this.courtScene.trackFrameTime(rawDt,!!this.doubles || this.phase==='match');
+    this.courtScene.trackFrameTime(rawDt,!!this.doubles || this.phase==='match',this.doubles?.inRally??this.ball.active);
     // Doubles follows the server clock, even when local rendering is slower
     // than 20 FPS. Singles can only catch up within the fixed physics budget.
     const limit=this.doubles ? .15 : this.mode==='online_1v1'
@@ -3713,13 +3726,11 @@ export class PhonePadelScreenApp {
       }
     }
 
-    // Record timestamped rally snapshot for phone-clock-safe latency compensation.
-    this.recordRallySnapshot(performance.now());
-
-    // Auto-run avatars
+    // Record both avatars and the ball from the same completed frame.
     const old1 = this.p1Pos.z, old2 = this.p2Pos.z;
     const x1=this.p1Pos.x,x2=this.p2Pos.x;
     this.updateAutoMovement(dt, isWall);
+    this.recordRallySnapshot(performance.now());
     if(!isWall && !this.rules.awaitingServe && this.ball.active) {
       this.stamina?.[1].rally(dt,Math.hypot(this.p1Pos.x-x1,this.p1Pos.z-old1));
       this.stamina?.[2].rally(dt,Math.hypot(this.p2Pos.x-x2,this.p2Pos.z-old2));

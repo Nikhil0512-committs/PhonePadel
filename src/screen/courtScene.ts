@@ -185,7 +185,6 @@ export class CourtScene {
   private shakeStrength = 0;
   private cameraTargetPos = new THREE.Vector3();
   private cameraTargetLook = new THREE.Vector3();
-  private smoothedLook = new THREE.Vector3();
   private mode: 'match' | 'wall_rally' = 'match';
   private viewPlayer: PlayerSlot = 1;
   private themeRequestId = 0;
@@ -217,7 +216,7 @@ export class CourtScene {
     this.cameraTargetPos.set(camPos.x, camPos.y, camPos.z);
     const look = GAME_CONFIG.camera.singlesLookAt;
     this.cameraTargetLook.set(look.x, look.y, look.z);
-    this.camera.lookAt(this.smoothedLook.copy(this.cameraTargetLook));
+    this.camera.lookAt(this.cameraTargetLook);
 
     this.activeArena = this.getOrCreateArena('sakura');
     this.scene.add(this.activeArena.group);
@@ -1074,10 +1073,8 @@ export class CourtScene {
     // the net on entry made a newly joined player briefly face the wrong end.
     if(this.camera.position.z*this.cameraTargetPos.z<0) {
       this.camera.position.copy(this.cameraTargetPos);
-      this.smoothedLook.copy(this.cameraTargetLook);
     } else {
       this.camera.position.lerp(this.cameraTargetPos, alpha);
-      this.smoothedLook.lerp(this.cameraTargetLook,1-Math.exp(-12*dt));
     }
 
     if (this.kitchenHighlightGroup.visible) {
@@ -1104,11 +1101,11 @@ export class CourtScene {
       this.shakeStrength *= Math.exp(-dt * GAME_CONFIG.visuals.shakeDecay * 2);
     }
 
-    this.camera.lookAt(this.smoothedLook);
-    // Render the court and ball every frame. Shadow passes above 60 Hz
+    this.camera.lookAt(this.cameraTargetLook);
+    // Render the court and ball every frame. Extra shadow passes
     // compete with gameplay for GPU time on high refresh rate displays.
     const shadowNow = performance.now();
-    if (shadowNow - this.lastShadowMs >= (this.renderScale<1?33:16)) {
+    if (shadowNow - this.lastShadowMs >= (this.renderScale<1?49:32)) {
       this.renderer.shadowMap.needsUpdate = true;
       this.lastShadowMs = shadowNow;
     }
@@ -1756,10 +1753,17 @@ export class CourtScene {
   private sampleSeconds=0;
   private sampleFrames=0;
   private smoothWindows=0;
+  private pendingScale?:number;
 
   // Lower only 3D resolution on sustained slow frames. Leave text, timing,
   // collision detection and network cadence independent of GPU load.
-  trackFrameTime(seconds:number,playing:boolean) {
+  trackFrameTime(seconds:number,playing:boolean,inRally:boolean) {
+    // Reallocating the WebGL buffer can stall the next frame. Wait for a break.
+    if(!inRally && this.pendingScale!==undefined) {
+      this.renderScale=this.pendingScale;
+      this.pendingScale=undefined;
+      this.resizeRenderer();
+    }
     if(!playing || seconds<=0 || seconds>.25 || document.hidden) return;
     this.sampleFrames++;
     this.sampleSeconds+=seconds;
@@ -1771,9 +1775,8 @@ export class CourtScene {
     const next=fps<40 ? Math.max(.7,this.renderScale-.15)
       : this.smoothWindows>=5 ? Math.min(1,this.renderScale+.15) : this.renderScale;
     if(next===this.renderScale) return;
-    this.renderScale=next;
+    this.pendingScale=next;
     this.smoothWindows=0;
-    this.resizeRenderer();
   }
 
   private resizeRenderer(): void {

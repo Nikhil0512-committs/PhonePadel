@@ -36,6 +36,9 @@ export class DoublesClient {
     return {jitter:this.timing.jitter, age:this.lastArrival?performance.now()-this.lastArrival:0,
       buffer:Math.max(0,(this.current?.time??0)-this.renderTime)};
   }
+  get inRally() {
+    return !!this.current && !this.current.rules.awaitingServe && !this.current.rules.winner;
+  }
   get localEnergy() {
     return this.lobby && this.current?.energy?.[this.lobby.me];
   }
