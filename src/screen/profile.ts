@@ -33,7 +33,7 @@ export async function boot(start: () => void) {
     return;
   }
   if (profile) { enter(); return; }
-  let signup = false;
+  let signup = new URLSearchParams(location.search).get('signup')==='1';
   const draw = () => {
     root.innerHTML = `<form class="account-box">
       <div class="section-label">PhonePadel &nbsp; / &nbsp; Player profile</div>
@@ -45,6 +45,7 @@ export async function boot(start: () => void) {
       <div role="alert"></div>
       <button class="btn btn-primary">${signup ? 'Create account' : 'Log in'}</button>
       <button class="btn btn-outline" type="button">${signup ? 'Already registered? Log in' : 'New player? Sign up'}</button>
+      <a href="/" style="color:#b5d5e6;text-align:center">← Back to home</a>
     </form>`;
     const form = root.querySelector('form')!;
     form.querySelector<HTMLButtonElement>('[type=button]')!.onclick = () => { signup = !signup; draw(); };
@@ -104,7 +105,7 @@ export function showProfile() {
     dialog.querySelector('#older')!.addEventListener('click',()=>void page(offset+20));
     dialog.querySelector('#newer')!.addEventListener('click',()=>void page(offset-20));
     dialog.querySelector('#logout')!.addEventListener('click',async()=>{
-      try { await api('logout',{}); location.reload(); } catch { dialog.querySelector('#logout')!.textContent='Retry logout'; }
+      try { await api('logout',{}); location.assign('/'); } catch { dialog.querySelector('#logout')!.textContent='Retry logout'; }
     });
   };
   void page(0);

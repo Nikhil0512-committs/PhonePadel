@@ -1,3 +1,4 @@
+import { movementPicker } from '../ui/movement.js';
 import { showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
 import { Stamina, capacity, passives } from '../shared/stamina.js';
@@ -118,8 +119,8 @@ export class PhonePadelScreenApp {
   private difficulty: Difficulty = 'medium';
   private ruleset: CourtRuleset = 'classic';
   private theme: CourtTheme = 'sakura';
-  private movementMode: MovementMode = 'assisted';
-  private p2MovementMode: MovementMode = 'assisted';
+  private movementMode: MovementMode = 'auto';
+  private p2MovementMode: MovementMode = 'auto';
   private phoneMoveDir: MoveDir = 0;
   private p2MoveDir: MoveDir = 0;
   private assistedTargetZ: number = GAME_CONFIG.hitting.playerContactZ;
@@ -379,7 +380,7 @@ export class PhonePadelScreenApp {
     });
     const savedMove = localStorage.getItem('phonepadel.movementMode') as MovementMode | null;
     if (savedMove === 'auto' || savedMove === 'assisted') {
-      this.movementMode = savedMove;
+      this.movementMode = this.p2MovementMode = savedMove;
     }
     this.cpuCharacter = this.pickRivalCharacter(this.playerCharacter);
     this.courtScene.setCharacter(1, this.playerCharacter);
@@ -441,7 +442,7 @@ export class PhonePadelScreenApp {
     this.phoneMoveDir=0;
     this.doubles=new DoublesClient(this.courtScene,this.audio,this.overlayRoot,
       {theme:this.theme,target:this.standardTarget,difficulty:this.difficulty,character:this.playerCharacter,hand:this.p1Hand},
-      ()=>this.broadcastState(),()=>{
+      this.movementMode,mode=>this.setMovementMode(mode),()=>this.broadcastState(),()=>{
         this.doubles=undefined;
         this.phoneMoveDir=0;
         this.courtScene.setViewPlayer(1);
@@ -610,6 +611,7 @@ export class PhonePadelScreenApp {
       return;
     }
     this.audio.unlock();
+    this.p2MovementMode = this.movementMode;
     this.isOnlineGuest = true;
     this.onlineHostCode = code;
     this.mode = 'online_1v1';
@@ -1007,8 +1009,15 @@ export class PhonePadelScreenApp {
   }
 
   private setMovementMode(mode: MovementMode): void {
+    localStorage.setItem('phonepadel.movementMode', mode);
+    if(this.doubles) {
+      this.movementMode=mode;
+      this.phoneMoveDir=0;
+      this.doubles.setMovement(mode);
+      return;
+    }
     if (this.isOnlineGuest) {
-      this.p2MovementMode = mode;
+      this.movementMode = this.p2MovementMode = mode;
       this.p2MoveDir = 0;
       this.syncGuestMoveToHost();
       this.sendGuestReadyState();
@@ -1017,7 +1026,6 @@ export class PhonePadelScreenApp {
       return;
     }
     this.movementMode = mode;
-    localStorage.setItem('phonepadel.movementMode', mode);
     this.phoneMoveDir = 0;
     this.assistedTargetZ = Math.max(
       GAME_CONFIG.hitting.assistedMinZBehindKitchen,
@@ -1237,6 +1245,7 @@ export class PhonePadelScreenApp {
     movementMode?: MovementMode,
   ): void {
     if(this.doubles) {
+      if(playerNumber===1 && action==='set_movement' && movementMode) this.setMovementMode(movementMode);
       if(['pause','resume','quit'].includes(action)) this.doubles.action(action);
       return;
     }
@@ -3230,7 +3239,7 @@ export class PhonePadelScreenApp {
     const baseDt = Math.min(GAME_CONFIG.ball.maxFrameDt, Math.max(0, rawDt));
     if(this.doubles) {
       const dir=Number(this.keysDown.has('KeyS'))-Number(this.keysDown.has('KeyW'));
-      this.doubles.update(baseDt,dir||this.phoneMoveDir,this.qrDataUrl,this.roomCode,
+      this.doubles.update(baseDt,this.movementMode==='auto'?0:dir||this.phoneMoveDir,this.qrDataUrl,this.roomCode,
         this.players.some(p=>p.slot===1 && p.connected),this.controllerUrl.split('/controller')[0] ?? '');
       requestAnimationFrame(this.loop);
       return;
@@ -4416,10 +4425,7 @@ export class PhonePadelScreenApp {
                 </div>
 
                 <div class="quick-opts">
-                  <div class="seg-group">
-                    <button type="button" class="seg-btn ${this.p2MovementMode === 'auto' ? 'selected' : ''}" id="move-auto">Auto Move</button>
-                    <button type="button" class="seg-btn ${this.p2MovementMode === 'assisted' ? 'selected' : ''}" id="move-assisted">Assisted (Fwd/Back)</button>
-                  </div>
+                  ${movementPicker(this.p2MovementMode,'tv')}
                   <span class="lobby-pill">vs ${rivalChar.name} · ${GAME_CONFIG.themes[this.theme].label} · To ${this.targetScore}</span>
                 </div>
 
@@ -4542,10 +4548,7 @@ export class PhonePadelScreenApp {
               </div>
 
               <div class="settings-list">
-                <div class="setup-choice"><span>Movement</span><div class="seg-group">
-                  <button type="button" class="seg-btn ${this.movementMode === 'auto' ? 'selected' : ''}" id="move-auto">Auto</button>
-                  <button type="button" class="seg-btn ${this.movementMode === 'assisted' ? 'selected' : ''}" id="move-assisted">Assisted</button>
-                </div></div>
+                <div class="setup-choice"><span>Movement</span>${movementPicker(this.movementMode,'tv')}</div>
                 ${
                   this.mode !== 'wall_rally'
                     ? `
@@ -4763,10 +4766,7 @@ ${this.mode === 'online_1v1' ? '' : `
               Commentary · ${this.audio.commentaryLabel}
             </button>
             <div class="section-label">Movement Mode</div>
-            <div class="row-2">
-              <button type="button" class="btn btn-compact ${myMove === 'auto' ? 'selected' : ''}" id="p-move-auto">Auto</button>
-              <button type="button" class="btn btn-compact ${myMove === 'assisted' ? 'selected' : ''}" id="p-move-assisted">Assisted (Fwd/Back)</button>
-            </div>
+            ${movementPicker(myMove,'pause')}
             <div class="row-2">
               <button type="button" class="btn btn-primary" id="p-resume">Resume</button>
               ${isGuest ? `<button type="button" class="btn btn-outline" id="p-quit">Leave 1v1</button>` : this.mode==='online_1v1'?'':`<button type="button" class="btn btn-sun" id="p-restart">Restart</button>`}

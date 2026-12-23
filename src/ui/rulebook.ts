@@ -50,7 +50,7 @@ export const chapters: Chapter[] = [
   ]},
   {title:'Controls',entries:[
     ['Phone controller','Scan your screen’s QR code or enter its four-letter code on the controller. Calibrate with the phone in your playing hand. Swing toward your target, or choose touch controls to select a shot and aim.'],
-    ['Movement','Auto tracks the incoming ball. Assisted tracks sideways while you control depth with the phone rocker or W and S. In doubles, follow your ring and the coverage prompt. Move forward or back to override automatic positioning.'],
+    ['Movement','Auto is the default and handles movement in all directions. Assisted tracks sideways while you control depth with the phone rocker or W and S. In doubles, follow your ring and the coverage prompt. In Assisted, hold forward or back to override automatic positioning.'],
     ['Keyboard','Space swings. Hold A or D to aim left or right. W moves forward and S moves back. Press P or Escape to pause or resume.'],
     ['Choose a shot','Use Z for topspin, X for slice, C for drop, V for volley, B for bandeja, E for lob and Q for smash. Shift + Space plays a soft dink near the net or a drop farther back. A smash works best on a high ball.'],
     ['Play with friends','For Online 1v1, share the host’s invite link or enter the four-letter host code. Doubles uses a separate six-digit game code. Disconnected players have 10 minutes to reconnect. Rejoin with your previous browser or the same account and game code. Completed rounds survive seat changes. King spectators can drop out without pausing play.'],

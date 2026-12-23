@@ -1,3 +1,4 @@
+import { movementPicker } from '../ui/movement.js';
 import { showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
@@ -7,7 +8,7 @@ import { rallyStatus } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton } from '../ui/rulebook.js';
 import { challenges, formatOf, seriesWon, seatLabel, team, type Frame, type Lobby, type Options } from '../shared/doubles.js';
 import type { StateMessage } from '../shared/protocol.js';
-import type { CharacterId, Handedness, SwingEvent, Vec3 } from '../shared/types.js';
+import type { MovementMode, CharacterId, Handedness, SwingEvent, Vec3 } from '../shared/types.js';
 import { isInBounds } from '../shared/rules.js';
 import type { CourtScene } from './courtScene.js';
 import type { GameAudio } from './audio.js';
@@ -41,10 +42,19 @@ export class DoublesClient {
   private lastPhone='';
   private invite='';
   constructor(private scene:CourtScene,private audio:GameAudio,private root:HTMLElement,
-    private settings:Settings,private broadcast:()=>void,private exit:()=>void) {}
+    private settings:Settings, private movement:MovementMode, private changeMovement:(mode:MovementMode)=>void,
+    private broadcast:()=>void,private exit:()=>void) {}
+
+  setMovement(mode:MovementMode) {
+    this.movement=mode;
+    this.draw();
+    this.broadcast();
+  }
 
   open(code:string) {
     this.root.onclick=e=>{
+      const id=(e.target as HTMLElement).closest('button')?.id;
+      if(id==='move-auto'||id==='move-assisted') this.changeMovement(id==='move-auto'?'auto':'assisted');
       const el=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
       if (el) this.action(el.dataset.action!);
     };
@@ -237,7 +247,7 @@ export class DoublesClient {
       l?.bestOf && l.bestOf>1?'BO'+l.bestOf+' · '+l.series?.join('–'):undefined;
     msg.phase=!f?'lobby':f.rules.winner?'result':f.paused?'paused':'match';
     msg.mode='online_1v1';
-    msg.movementMode='assisted';
+    msg.movementMode=this.movement;
     msg.ruleset='classic';
     msg.banner=this.prompt();
     if(f) {
@@ -268,7 +278,7 @@ export class DoublesClient {
     const key=prompt+score+f?.rules.rallyCount+objective+l?.round;
     if(key!==this.lastPhone) {this.lastPhone=key;this.broadcast();}
     const live=l && f && !f.paused && !f.rules.winner && !this.status;
-    const view=key+this.settings.target+this.settings.bestOf+this.settings.difficulty+this.status+(live?'':JSON.stringify(l)+this.phone+this.paired+!!this.qr);
+    const view=this.movement+key+this.settings.target+this.settings.bestOf+this.settings.difficulty+this.status+(live?'':JSON.stringify(l)+this.phone+this.paired+!!this.qr);
     if(this.viewKey===view) {
       if(live && f.energy) this.energyDisplay.update(f.energy);
       return;
@@ -288,7 +298,7 @@ export class DoublesClient {
       return;
     }
     const pairing=`<div class="duo-pair">${this.qr&&!this.paired?`<img width="104" height="104" src="${this.qr}" alt="Pair phone">`:''}
-      <div>${this.paired?'Phone paired':'Your phone only · '+this.phone}<br>Space to swing · A/D to aim · W/S to move</div></div>`;
+      <div>${this.paired?'Phone paired':'Your phone only · '+this.phone}<br>Space to swing · A/D to aim${this.movement==='assisted'?' · W/S to move':''}</div></div>`;
     const busy=this.status.endsWith('…');
     let body='';
     if(!l) body=`<h2>Play with friends</h2>
@@ -328,7 +338,7 @@ export class DoublesClient {
         <p>${king?'Two play, two watch. The winner stays and the next challenger serves.':stage?'Win and meet the goal to advance. Clear all three stages while signed in for Solar Flare.':'Follow your ring. Only the serving team scores.'}</p>`;
     }
     this.root.innerHTML=`<div class="duo-bg"><section class="duo-panel"><div class="lobby-head"><strong>${l?title:'ONLINE'}</strong>${ruleButton}</div>
-      ${body}<div role="status">${this.status}</div>${pairing}${button('leave',l?'Leave room':'Back')}</section></div>`;
+      ${body}<div role="status">${this.status}</div>${pairing}${!f||f.paused?movementPicker(this.movement):''}${button('leave',l?'Leave room':'Back')}</section></div>`;
   }
   update(dt:number,dir:number,qr:string,phone:string,paired:boolean,invite:string) {
     this.invite=invite || location.origin;

@@ -32,7 +32,7 @@ describe('adaptive play',()=>{
     const scene={update,clearTrail:vi.fn(),setArenaScoreboard:vi.fn(),triggerSwingAnim:hit,
       setShotColor:vi.fn(),spawnBounceRipple:vi.fn()};
     const client:any=new DoublesClient(scene as any,{playPaddleHit:sound,playBounce:bounce} as any,
-      {} as any,{} as any,vi.fn(),vi.fn());
+      {} as any,{} as any,'auto',vi.fn(),vi.fn(),vi.fn());
     client.lobby={me:0};
     const pos={x:1,y:1,z:3};
     const frame={time:1,ball:{...pos,x:0},positions:Array(4).fill(pos),rules:{awaitingServe:false}};

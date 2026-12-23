@@ -1,6 +1,8 @@
 # PhonePadel
 
-Play pickleball on a big screen using your phone as a motion or touch controller. Open the game on the TV or computer and scan the lobby QR code to pair a phone.
+Play pickleball on a big screen using your phone as a motion or touch controller. The public homepage at / introduces the game. Choose Play free to register or Log in to open /play. Scan the lobby QR code with a phone to pair it with that screen. Direct match invitations and /controller links bypass the homepage.
+
+Movement defaults to Auto. Select Assisted in the lobby or pause menu to control court depth with the phone or W and S. The screen remembers the choice in local storage.
 
 ## Run locally
 

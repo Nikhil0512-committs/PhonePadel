@@ -1,3 +1,4 @@
+import { movementPicker } from '../ui/movement.js';
 import { Haptics } from './haptics.js';
 import { passives } from '../shared/stamina.js';
 import { SwingProfile } from './swingProfile.js';
@@ -467,7 +468,7 @@ class ControllerApp {
     const isHost = this.playerNumber === 1 || !this.playerNumber;
     const phase = st?.phase ?? 'lobby';
     const mode = st?.mode ?? 'match';
-    const movement = st?.movementMode ?? 'assisted';
+    const movement = st?.movementMode ?? 'auto';
     const tutKey = st?.tutorial
       ? `${st.tutorial.index}:${st.tutorial.practicing}:${st.tutorial.completed}`
       : '';
@@ -1199,7 +1200,7 @@ class ControllerApp {
     const activeTargetScore = st?.targetScore ?? GAME_CONFIG.rules.pointsToWin;
     const activeRuleset: CourtRuleset = st?.ruleset ?? 'classic';
     const activeTheme: CourtTheme = st?.theme ?? 'sakura';
-    const activeMovement: MovementMode = st?.movementMode ?? 'assisted';
+    const activeMovement: MovementMode = st?.movementMode ?? 'auto';
     const inPlay = phase === 'match' || phase === 'wall_rally';
     const showRocker = inPlay && activeMovement === 'assisted';
     if (!showRocker && this.activeMoveDir !== 0) {
@@ -1238,10 +1239,7 @@ class ControllerApp {
           </div>
           <div class="muted" style="text-align:center">${passives[activeChar]}</div>
           <div class="score-label">Movement</div>
-          <div class="btn-row">
-            <button type="button" class="btn btn-sm ${activeMovement === 'auto' ? 'selected' : ''}" id="move-auto">AUTO Move</button>
-            <button type="button" class="btn btn-sm ${activeMovement === 'assisted' ? 'selected' : ''}" id="move-assisted">ASSISTED (Fwd/Back)</button>
-          </div>
+          ${movementPicker(activeMovement,'phone')}
           <div class="score-label">Arena</div>
           <div class="btn-row-3">
             ${(['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline'] as CourtTheme[])
@@ -1325,10 +1323,7 @@ class ControllerApp {
           ${
             isHost
               ? `<div class="score-label">Movement Mode</div>
-                 <div class="btn-row">
-                   <button type="button" class="btn btn-sm ${activeMovement === 'auto' ? 'selected' : ''}" id="move-auto">AUTO Move</button>
-                   <button type="button" class="btn btn-sm ${activeMovement === 'assisted' ? 'selected' : ''}" id="move-assisted">ASSISTED (Fwd/Back)</button>
-                 </div>`
+                 ${movementPicker(activeMovement,'phone')}`
               : ''
           }
           <div class="btn-row">
@@ -1474,6 +1469,7 @@ class ControllerApp {
 
       </details>
       </dialog>
+      ${st?.doubles && isHost && phase==='lobby' ? movementPicker(activeMovement,'phone') : ''}
       ${hostControls}
       ${labControls}
       ${tutorialControls}

@@ -1,0 +1,10 @@
+
+.move-picker{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.move-picker button[id]{display:block;background:#0a2030;color:#f0f8ff;border:1px solid #4b687a;border-radius:13px;text-align:left;padding:10px 12px;cursor:pointer;font:inherit;white-space:normal}
+.move-picker button[id][aria-pressed=true]{background:#124038;border-color:#43ebb2}
+.move-picker button[aria-pressed=true] b::after{content:' ✓';color:#61efbd}
+.move-picker button[id] span{display:block;color:#c0d7e6;font-size:clamp(12px,.88vw,16px);line-height:1.38;margin-top:4px;font-weight:500}
+.move-picker button[id]:is(:hover,:focus-visible){outline:2px solid #7edaff;outline-offset:1px;background:#164461}
+.move-picker button[id]:is(:hover,:focus-visible) span{color:white}
+.setup-choice:has(.move-picker){flex-direction:column;align-items:stretch!important}
+.quick-opts:has(.move-picker){flex-wrap:wrap}
