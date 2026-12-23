@@ -516,14 +516,14 @@ class ControllerApp {
     const srvEl = this.mainCardEl.querySelector('#score-server');
     const phaseEl = this.mainCardEl.querySelector('#score-phase');
     if (l1El) l1El.textContent = isWall ? 'Rally' : st?.king ? 'Court A' : st?.doubles ? 'Team A' : st?.mode === 'online_1v1' ? 'P1' : 'You (P1)';
-    if (l2El) l2El.textContent = isWall ? 'Best' : st?.king ? 'Court B' : st?.doubles ? 'Team B' : st?.mode === 'online_1v1' ? 'P2' : 'CPU';
+    if (l2El) l2El.textContent = isWall ? 'Best' : st?.king ? 'Court B' : st?.doubles ? 'Team B' : st?.mode === 'online_1v1' ? 'P2' : 'AI';
     if (p1El) p1El.textContent = String(isWall ? st.rallyCount : st.score.p1);
     if (p2El) p2El.textContent = String(isWall ? st.bestWallRally : st.score.p2);
     if (phaseEl) phaseEl.textContent = st.phase.replace('_', ' ');
     if (srvEl) {
       srvEl.textContent = st.doubles ? st.banner ?? 'Doubles' : isWall
         ? 'Practice wall'
-        : `${st.whoServes === 1 ? 'P1' : st.mode === 'online_1v1' ? 'P2' : 'CPU'} serves (${st.serveSide.toUpperCase()})`;
+        : `${st.whoServes === 1 ? 'P1' : st.mode === 'online_1v1' ? 'P2' : 'AI'} serves (${st.serveSide.toUpperCase()})`;
     }
     this.updateRallyDisplay();
     const superBtn = this.mainCardEl.querySelector('#arm-super-btn') as HTMLButtonElement | null;
@@ -1193,7 +1193,7 @@ class ControllerApp {
     const p1 = st?.score.p1 ?? 0;
     const p2 = st?.score.p2 ?? 0;
     const serverLabel = st
-      ? `${st.whoServes === 1 ? 'P1' : st.mode === 'online_1v1' ? 'P2' : 'CPU'} serves (${st.serveSide.toUpperCase()})`
+      ? `${st.whoServes === 1 ? 'P1' : st.mode === 'online_1v1' ? 'P2' : 'AI'} serves (${st.serveSide.toUpperCase()})`
       : 'Waiting for match';
 
     const activeChar: CharacterId = st?.character ?? 'jake';
@@ -1221,7 +1221,7 @@ class ControllerApp {
             <small>${GAME_CONFIG.themes[activeTheme].label} · ${mode==='match'?diff:mode==='online_1v1'?'Online':'Practice'}</small></div>
           </div>
           <div class="btn-row-3">
-            <button type="button" class="btn btn-sm ${mode === 'match' ? 'selected' : ''}" id="mode-match">vs CPU</button>
+            <button type="button" class="btn btn-sm ${mode === 'match' ? 'selected' : ''}" id="mode-match">Vs AI</button>
             <button type="button" class="btn btn-sm ${mode === 'online_1v1' ? 'selected' : ''}" id="mode-online">1v1</button>
             <button type="button" class="btn btn-sm ${mode === 'wall_rally' ? 'selected' : ''}" id="mode-wall">Wall</button>
           </div>
@@ -1401,7 +1401,7 @@ class ControllerApp {
           <div id="score-server" style="font-size:0.78rem;color:#ffd34e;font-weight:700;margin-top:4px">${phase === 'wall_rally' ? 'Practice wall' : st?.doubles ? 'Doubles' : serverLabel}</div>
         </div>
         <div>
-          <div class="score-label" id="score-l2">${phase === 'wall_rally' ? 'Best' : st?.king ? 'Court B' : st?.doubles ? 'Team B' : st?.mode === 'online_1v1' ? 'P2' : 'CPU'}</div>
+          <div class="score-label" id="score-l2">${phase === 'wall_rally' ? 'Best' : st?.king ? 'Court B' : st?.doubles ? 'Team B' : st?.mode === 'online_1v1' ? 'P2' : 'AI'}</div>
           <div class="score-num" id="score-p2">${phase === 'wall_rally' ? (st?.bestWallRally ?? 0) : p2}</div>
         </div>
       </div>

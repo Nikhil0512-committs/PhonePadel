@@ -7,7 +7,7 @@ type Chapter = { title: string; entries: [string,string][] };
 export const chapters: Chapter[] = [
   {title:'Basics',entries:[
     ['Win the rally','Send the ball over the net into the opposite court. Return it before it bounces twice. A fault ends the rally.'],
-    ['Win the game',`Only the serving side scores. Medium CPU games start at 5. Standard Classic games go to ${rules.pointsToWin}. You can also choose ${rules.targetScoreOptions.filter(n=>n!==rules.pointsToWin).join(', ')}. Always lead by ${rules.winBy} to win. At 10–10 in a game to 11, the next possible win is 12–10.`],
+    ['Win the game',`Only the serving side scores. Medium AI games start at 5. Standard Classic games go to ${rules.pointsToWin}. You can also choose ${rules.targetScoreOptions.filter(n=>n!==rules.pointsToWin).join(', ')}. Always lead by ${rules.winBy} to win. At 10–10 in a game to 11, the next possible win is 12–10.`],
     ['First three shots','Serve diagonally. Let the serve bounce before returning it. Let that return bounce before hitting the third shot. After that, either side may volley from outside the kitchen.'],
     ['Read the court','The kitchen is the seven-foot strip on either side of the net. The arrow shows a right-side serve to the opposite right service box. Left and right are from each player’s perspective.'],
   ]},
@@ -32,7 +32,7 @@ export const chapters: Chapter[] = [
     ['An example','At 4–3–1, win the rally to serve again at 5–3–1 from the other side. Lose the next rally and your partner serves at 5–3–2. Another loss makes the other team serve at 3–5–1.'],
   ]},
   {title:'Modes',entries:[
-    ['Classic','Play singles against a CPU or a friend in Online 1v1. Online 2v2 uses Classic rules for four friends or two friends against two bots. Easy favors central returns. Hard covers more court and attacks wider.'],
+    ['Classic','Play singles against the AI or a friend in Online 1v1. Online 2v2 uses Classic rules for four friends or two friends against two bots. Easy favors central returns. Hard covers more court and attacks wider.'],
     ['Glass walls','This singles variation adds glass rebounds. The ball must bounce in the correct court before hitting glass. Hitting glass on the fly is a fault. After a legal bounce, play the rebound before a second bounce. The Classic serve clock is off and downward serves get a warning.'],
     ['Wall Rally',`Practice alone and build a streak of returns. The ball must hit the wall before bouncing. Return it after the rebound with up to ${wallRally.bounceAllowedBeforeHit} floor bounces. A miss resets the streak. There are no service turns or match points.`],
     ['Sweet spot','Perfectly timed returns earn a gold flash, a chime and up to 0.6 energy saved. Serves do not qualify. Each character also has an automatic passive shown in the roster.'],
@@ -45,8 +45,8 @@ export const chapters: Chapter[] = [
     ['Rivals and cosmetics','The Rivalries tab tracks singles and King games between signed-in opponents. Customize your paddle, ball trail and bounce ring from the lobby. Signed-in players keep their choices across devices.'],
     ['Rematch series','Choose Quick · 5 for a shorter online singles game. The guest marks ready before the host starts. Both players must accept the next game. Rematch keeps a running win tally and alternates the opening server. Starting again from the lobby resets the series.'],
     ['Rally meter',`The scoreboard in singles and doubles tracks consecutive hits, including the serve. Reach ${GAME_CONFIG.juices.onFireThreshold} for On Fire and ${GAME_CONFIG.juices.blazingThreshold} for Blazing. These milestones celebrate the rally without changing the score.`],
-    ['Super shots','In CPU games and Online 1v1, hits and rally wins build your meter. At 100%, arm your character’s special shot with F or the Super button. Your next successful rally hit uses it. Court boundaries, bounce and kitchen rules still apply.'],
-    ['XP and unlocks',`Completed CPU and co-op games award ${reward(false,true)} XP for a win or ${reward(false,false)} for a loss. Against friends, earn ${reward(true,true)} or ${reward(true,false)} respectively. Use separate signed-in accounts for multiplayer rewards. Practice, tutorials and Wall Rally give no XP. Locked characters show the level you need.`],
+    ['Super shots','In AI games and Online 1v1, hits and rally wins build your meter. At 100%, arm your character’s special shot with F or the Super button. Your next successful rally hit uses it. Court boundaries, bounce and kitchen rules still apply.'],
+    ['XP and unlocks',`Completed AI and co-op games award ${reward(false,true)} XP for a win or ${reward(false,false)} for a loss. Against friends, earn ${reward(true,true)} or ${reward(true,false)} respectively. Use separate signed-in accounts for multiplayer rewards. Practice, tutorials and Wall Rally give no XP. Locked characters show the level you need.`],
   ]},
   {title:'Controls',entries:[
     ['Phone controller','Scan your screen’s QR code or enter its four-letter code on the controller. Calibrate with the phone in your playing hand. Swing toward your target, or choose touch controls to select a shot and aim.'],

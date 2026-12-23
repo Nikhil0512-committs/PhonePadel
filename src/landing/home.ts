@@ -6,7 +6,7 @@ import { capacity, passives } from '../shared/stamina.js';
 const courts = ['sakura','fjord','orbit'] as const;
 const roster = [...GAME_CONFIG.characters].sort((a,b)=>unlockXP[a.id]-unlockXP[b.id]);
 const modes = [
-  ['Solo','Vs CPU','Choose Easy, Medium or Hard. Practise a return in Wall Rally, then play for points against a CPU rival.'],
+  ['Solo','Vs AI','Choose Easy, Medium or Hard. Practise a return in Wall Rally, then play for points against an AI rival.'],
   ['2 players','Online singles','Send a friend your invite link. Play one game or settle the rivalry with a best-of-three or best-of-five series.'],
   ['4 players','Online doubles','Bring four screens and split into teams. Follow your player ring, call the ball and cover your partner.'],
   ['2 players','Co-op','Team up against two bots or tackle three challenge stages together. Clear all three while signed in to unlock Solar Flare.'],
@@ -25,7 +25,7 @@ app.innerHTML = `
     <div class="pitch">
       <div class="kicker"><i></i> 3D pickleball · In your browser</div>
       <h1>Your phone.<br><em>Your paddle.</em></h1>
-      <p>Put the court on your big screen. Swing your phone to serve, slice and smash against friends or the CPU.</p>
+      <p>Put the court on your big screen. Swing your phone to serve, slice and smash against friends or the AI.</p>
       <div class="actions">${play}<a href="#how">How to play ↓</a></div>
       <small>No app download · Touch and keyboard supported</small>
     </div>
@@ -68,7 +68,7 @@ app.innerHTML = `
         <details open><summary>What’s the difference between Auto and Assisted?</summary><p>Auto handles both sideways and front-to-back movement. You aim and time your shots. Assisted keeps sideways tracking on and lets you move forward or back with your phone buttons or W and S. Change it in Settings or while paused.</p></details>
         <details><summary>Can I play without motion sensors?</summary><p>Yes. Choose touch controls, select a shot and direction, then tap to swing. On a keyboard, press Space to swing, A or D to aim and Shift with Space for a softer shot.</p></details>
         <details><summary>How do energy and super shots work?</summary><p>Chasing the ball and swinging use energy. Tired players move more slowly. Time contact in the sweet spot to save energy. In singles, fill the super meter and arm your special shot before swinging.</p></details>
-        <details><summary>How do I earn XP?</summary><p>A completed CPU match earns ${reward(false,true)} XP for a win or ${reward(false,false)} for a loss. Online singles award ${reward(true,true)} for a win or ${reward(true,false)} for a loss. Sign in to save results, unlock players and compare rivalry records with friends.</p></details>
+        <details><summary>How do I earn XP?</summary><p>A completed AI match earns ${reward(false,true)} XP for a win or ${reward(false,false)} for a loss. Online singles award ${reward(true,true)} for a win or ${reward(true,false)} for a loss. Sign in to save results, unlock players and compare rivalry records with friends.</p></details>
         <details><summary>Where can I learn the rules?</summary><p>Open Rulebook in the lobby for scoring, serves, the two-bounce rule and kitchen faults. After a match, open Match analysis to see where your shots landed.</p></details>
       </div>
     </section>

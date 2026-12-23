@@ -2181,7 +2181,7 @@ export class PhonePadelScreenApp {
               ? `Player ${this.rules.winner} wins!`
               : this.rules.winner === 1
                 ? 'You win!'
-                : 'CPU wins — rematch?';
+                : 'AI wins — rematch?';
           this.broadcastState(resBanner);
           if (this.mode === 'online_1v1') this.sendHostState(resBanner);
           this.overlayDirty = true;
@@ -3949,7 +3949,7 @@ export class PhonePadelScreenApp {
       this.courtScene.triggerSwingAnim(2, decision.swing.side, planned.shotType, this.ball.pos);
       this.audio.playPaddleHit(decision.swing.power, planned.shotType);
       this.courtScene.spawnBurst(this.ball.pos, SHOT_COLORS[planned.shotType], 10, 3.2);
-      this.showShotPopup(`CPU · ${planned.shotType.toUpperCase()}`, 'early');
+      this.showShotPopup(`AI · ${planned.shotType.toUpperCase()}`, 'early');
       this.broadcastState();
       this.hudStateDirty = true;
     }
@@ -4189,7 +4189,7 @@ export class PhonePadelScreenApp {
           </div>
           <div class="score-box ${curServer !== mySlot ? 'serving' : ''}">
             <img class="score-face" alt="" src="/portraits/${this.cpuCharacter}.webp">
-            <div class="name">${curServer !== mySlot ? '<span class="serve-dot"></span>' : ''}${isOnline ? oppCharName : 'CPU'}</div>
+            <div class="name">${curServer !== mySlot ? '<span class="serve-dot"></span>' : ''}${isOnline ? oppCharName : 'AI'}</div>
             <div class="pts">${oppScore}</div>
             ${energyBar(2-mySlot)}
           </div>
@@ -4491,7 +4491,7 @@ export class PhonePadelScreenApp {
               </div>
 
               <div class="mode-tabs">
-                <button type="button" class="mode-tab ${this.mode === 'match' ? 'active' : ''}" id="pick-match">Vs CPU</button>
+                <button type="button" class="mode-tab ${this.mode === 'match' ? 'active' : ''}" id="pick-match">Vs AI</button>
                 <button type="button" class="mode-tab ${this.mode === 'online_1v1' ? 'active' : ''}" id="pick-online">Online 1v1</button>
                 <button type="button" class="mode-tab" id="pick-doubles" ${this.guestConnected?'disabled':''}>2v2 &amp; King</button>
                 <button type="button" class="mode-tab ${this.mode === 'wall_rally' ? 'active' : ''}" id="pick-wall">Wall Rally</button>
@@ -4883,7 +4883,7 @@ ${this.mode === 'online_1v1' ? '' : `
       this.overlayRoot.querySelector('#xp-result')!.textContent = this.record.message || 'Match history';
       this.overlayRoot.querySelector('#r-analysis')?.addEventListener('click',()=>showAnalysis(this.analysis,[
         {label:'You · '+myName,seats:[isGuest?2:0]},
-        {label:(isOnline?'Rival':'CPU')+' · '+oppName,seats:[isGuest?0:2]}
+        {label:(isOnline?'Rival':'AI')+' · '+oppName,seats:[isGuest?0:2]}
       ]));
       this.overlayRoot.querySelector('#r-rematch')?.addEventListener('click', () => {
         if(isOnline) this.requestNextGame(mySlot);

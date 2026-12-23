@@ -60,8 +60,8 @@ export class Room {
   }
   constructor(readonly code: string, readonly options: Options, readonly db?: Store) {
     if (options.bots) {
-      this.seats[2] = {name:'CPU Maya', character:'maya', hand:'right', ready:true, online:true,token:''};
-      this.seats[3] = {name:'CPU Ryan', character:'ryan', hand:'left', ready:true, online:true,token:''};
+      this.seats[2] = {name:'AI Maya', character:'maya', hand:'right', ready:true, online:true,token:''};
+      this.seats[3] = {name:'AI Ryan', character:'ryan', hand:'left', ready:true, online:true,token:''};
     }
   }
   watching(i:number) { return !!this.options.king && i%2===1; }

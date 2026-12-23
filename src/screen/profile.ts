@@ -38,7 +38,7 @@ export async function boot(start: () => void) {
     root.innerHTML = `<form class="account-box">
       <div class="section-label">PhonePadel &nbsp; / &nbsp; Player profile</div>
       <h1>${signup ? 'Create your player' : 'Welcome back'}</h1>
-      <p>Earn XP in CPU and online matches. Unlock characters and track your record.</p>
+      <p>Earn XP in AI and online matches. Unlock characters and track your record.</p>
       <label>Username<input name="player" autocomplete="username" required placeholder="3–20 letters, numbers or _" pattern="[A-Za-z0-9_]{3,20}"></label>
       <label>Password<input type="password" name="password" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="At least 10 characters" required minlength="10" maxlength="128"></label>
       ${signup ? '<label>Confirm password<input type="password" name="confirm" autocomplete="new-password" required></label>' : ''}
@@ -93,7 +93,7 @@ export function showProfile() {
       <strong>Level ${level(data.xp)} · ${data.xp} XP · ${data.wins} wins / ${data.losses} losses</strong>
       <progress max="100" value="${data.xp%100}"></progress>
       <p>${next ? next.name + ' unlocks in ' + (unlockXP[next.id]-data.xp) + ' XP' : 'All characters unlocked'}</p>
-      <p>CPU +100 win / +30 loss · Online +150 win / +50 loss</p>
+      <p>AI +100 win / +30 loss · Online +150 win / +50 loss</p>
       <div class="section-label">Match history</div>
       ${data.history.map(h=>`<article><strong>${h.mine>h.theirs?'Win':'Loss'} · ${h.mine}–${h.theirs} vs ${h.rival} · +${h.xp} XP</strong>
         <p>${new Date(h.played).toLocaleString()} · ${h.king?'King of the Court':h.stage!==undefined?'Challenge '+(h.stage+1)+(h.cleared?' cleared':' attempted'):h.doubles?'2v2 with '+h.doubles.partner:h.online?'1v1':h.difficulty} · ${GAME_CONFIG.themes[h.theme]?.label ?? ({indoor:'Indoor',beach:'Beach',rooftop:'Rooftop'} as Record<string,string>)[h.theme] ?? 'Legacy court'}</p>

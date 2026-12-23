@@ -166,7 +166,7 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
         const history = rows.map(r => ({
           ...r.setup, id:r.id, played:r.finished, mine:r.mine, theirs:r.theirs, xp:r.xp,
           player:r.flipped?r.setup.opponent:r.setup.player, opponent:r.flipped?r.setup.player:r.setup.opponent,
-          rival:r.setup.doubles?.rivals ?? r.rival_name ?? 'CPU', rally:r.stats.rally, speed:r.stats.speed,
+          rival:r.setup.doubles?.rivals ?? r.rival_name ?? 'AI', rally:r.stats.rally, speed:r.stats.speed,
           hits:r.flipped?r.stats.hits2:r.stats.hits1, perfect:r.flipped?r.stats.perfect2:r.stats.perfect1,
         }));
         res.json({name:user.name, gear:user.gear, solar:user.solar, xp:user.xp, wins:user.wins, losses:user.losses, history});
