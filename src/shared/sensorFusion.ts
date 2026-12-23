@@ -216,6 +216,13 @@ export class SensorProcessor {
   private seenGyro = false;
   private seenOrientation = false;
   private needsHeading = true;
+  private refreshYaw = false;
+
+  // Only on restoring a phone session. Gravity defines tilt, but the player
+  // may now face a different direction relative to the device compass.
+  anchorSessionHeading() {
+    this.refreshYaw = !this.needsHeading;
+  }
   private previousGyro?: SensorVector;
   private stuckZeroLinear = false;
 
@@ -224,6 +231,7 @@ export class SensorProcessor {
   }
 
   applyCalibration(cal: CalibrationData): void {
+    this.refreshYaw = false;
     this.needsHeading = cal.orientationMode !== 'full' || !cal.neutralQuat;
     this.neutralGravityDevice = { ...cal.neutralGravity };
     this.neutralAccelBias = { ...cal.neutralAccelBias };
@@ -238,6 +246,7 @@ export class SensorProcessor {
   }
 
   setNeutralFrame(neutralQuat: Quat, neutralGravity: SensorVector, accelBias: SensorVector, gyroBias: SensorVector, screenAngleDeg = 0): void {
+    this.refreshYaw = false;
     this.needsHeading = false;
     this.neutralQuat = quatNormalize(neutralQuat);
     this.neutralGravityDevice = { ...neutralGravity };
@@ -375,6 +384,14 @@ export class SensorProcessor {
       if (this.needsHeading) {
         this.neutralQuat = { ...this.orientationQuat };
         this.needsHeading = false;
+      } else if (this.refreshYaw) {
+        // Keep only twist about world Z, leaving the calibrated tilt intact.
+        const delta=quatMultiply(this.orientationQuat,quatConjugate(this.neutralQuat));
+        if(Math.hypot(delta.w,delta.z)>.5) {
+          const yaw=quatNormalize({w:delta.w,x:0,y:0,z:delta.z});
+          this.neutralQuat=quatNormalize(quatMultiply(yaw,this.neutralQuat));
+          this.refreshYaw=false;
+        }
       }
     } else if (explicitGyroPresent && dtSec > 0) {
       orientationMode = 'degraded_gyro';

@@ -465,6 +465,9 @@ export function makeCrowd(
     m.setMatrixAt(i, o.matrix);
   };
 
+  const body=[torso,legs];
+  const moving=[head,hair,armL,armR];
+  let resetBody=true;
   let lastUpdate = -Infinity;
   const crowd = (t: number, cheer: number) => {
     // Idle head motion is tiny. Avoid rebuilding six instance buffers every frame.
@@ -475,17 +478,21 @@ export function makeCrowd(
       const up = cheer * (s.fan > 0.25 ? 1 : 0);
       const hop = up * Math.abs(Math.sin(t * 7 + s.ph)) * 0.12 + up * 0.18;
       const idle = Math.sin(t * 1.3 + s.ph) * 0.012;
-      place(torso, i, s, 0, 0.38 + hop, 0);
+      // Only cheering changes seated bodies. Reset once when cheering ends.
+      if (resetBody || cheer>0) {
+        place(torso, i, s, 0, 0.38 + hop, 0);
+        place(legs, i, s, 0, 0.1 + hop * 0.6, -0.18);
+      }
       place(head, i, s, idle, 0.8 + hop, 0);
       place(hair, i, s, idle, 0.825 + hop, 0.012, 0.35);
-      place(legs, i, s, 0, 0.1 + hop * 0.6, -0.18);
       const clap = s.fan > 0.7 ? Math.max(0, Math.sin(t * 5 + s.ph)) * 0.25 : 0;
+      if (!resetBody && !cheer && s.fan<=.7) continue;
       place(armL, i, s, -0.21, 0.55 + hop, 0, 0.5 + up * 2.3 + clap, -0.12 - up * 0.2);
       place(armR, i, s, 0.21, 0.55 + hop, 0, 0.5 + up * 2.3 + clap, 0.12 + up * 0.2);
     }
-    for (const m of [torso, head, hair, legs, armL, armR]) {
-      m.instanceMatrix.needsUpdate = true;
-    }
+    if (resetBody || cheer>0) for(const m of body) m.instanceMatrix.needsUpdate=true;
+    resetBody=cheer>0;
+    for (const m of moving) m.instanceMatrix.needsUpdate=true;
   };
   crowd(0, 0);
   return { crowd, N };

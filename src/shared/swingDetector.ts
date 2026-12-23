@@ -324,7 +324,7 @@ export class SwingDetector {
   private peakAccel = 0;
   private peakRot = 0;
   private forwardSampleCount = 0;
-  private recoveryStartMs = 0;
+  private quietSince = Infinity;
   private cooldownUntilMs = -Infinity;
   private stillSinceMs = -Infinity;
   private lastAimSign: -1 | 0 | 1 = 0;
@@ -333,6 +333,11 @@ export class SwingDetector {
   constructor(calibration: CalibrationData = createDefaultCalibration('right')) {
     this.calibration = calibration;
     this.processor = new SensorProcessor(calibration);
+  }
+
+  beginMotionSession(): void {
+    this.reset();
+    this.processor.anchorSessionHeading();
   }
 
   setSensitivityMultiplier(mult: number): void {
@@ -387,7 +392,7 @@ export class SwingDetector {
     this.peakAccel = 0;
     this.peakRot = 0;
     this.forwardSampleCount = 0;
-    this.recoveryStartMs = 0;
+    this.quietSince = Infinity;
     this.cooldownUntilMs = -Infinity;
     this.stillSinceMs = -Infinity;
     this.lastAimSign = 0;
@@ -472,15 +477,12 @@ export class SwingDetector {
       const belowRecover =
         accelMag < accelThresh * cfg.recoveryAccelRatio &&
         rotMag < rotThresh * cfg.recoveryGyroRatio;
-      const quietEnough = belowRecover && t - this.recoveryStartMs >= Math.max(cfg.recoveryHoldMs, cfg.cooldownMs * 0.55);
-      const cooldownDone = t >= this.cooldownUntilMs && (belowRecover || t - this.recoveryStartMs >= cfg.cooldownMs * 1.45);
-      if (quietEnough && t >= this.cooldownUntilMs) {
-        this.phase = SwingPhase.IDLE;
-      } else if (cooldownDone) {
-        this.phase = SwingPhase.IDLE;
-      } else {
-        return { processed: p, swing: null };
-      }
+      // Continued motion after the cooldown is still follow-through.
+      if (belowRecover) this.quietSince=Math.min(this.quietSince,t);
+      const settled=t-this.quietSince>=cfg.recoveryHoldMs;
+      if (!belowRecover) this.quietSince=Infinity;
+      if (!settled || t<this.cooldownUntilMs) return { processed:p, swing:null };
+      this.phase=SwingPhase.IDLE;
     }
 
     // ---------------------------------------------------------------- IDLE / PREPARATION
@@ -520,7 +522,8 @@ export class SwingDetector {
 
     // ---------------------------------------------------------------- FORWARD_SWING -> STRIKE
     if (this.phase === SwingPhase.FORWARD_SWING) {
-      this.forwardSampleCount += 1;
+      // Count only supporting motion. Idle samples after a bump are not evidence.
+      if (forwardIntent && accelMag>=accelThresh*.45) this.forwardSampleCount += 1;
 
       // Ignore deceleration reversal spikes (-Z deceleration after a real +Z forward swing peak!)
       const isDecelReversal = lin.z < -accelThresh * 0.55 && this.peakAccel >= accelThresh * 1.2;
@@ -547,8 +550,11 @@ export class SwingDetector {
       const readyGentle = !isStrong && elapsed >= cfg.windupWaitMs && sincePeak >= cfg.peakWindowMs;
 
       if (elapsed >= cfg.maxPeakWaitMs || readyStrong || readyGentle) {
-        // Reject isolated weak single-sample glitches while staying responsive on 15-20 Hz phones
-        if (this.forwardSampleCount < 2 && this.peakScore < 2.0) {
+        // Sparse devices may only capture one peak. Require adjacent motion
+        // there too, but allow a weaker sample on either side of the peak.
+        if (this.forwardSampleCount < 2 && !this.ring.some(s =>
+          s.t!==this.peakTimeMs && Math.abs(s.t-this.peakTimeMs)<=85 &&
+          s.linearPlayer.z>0 && vecMag(s.linearPlayer)>=accelThresh*.15)) {
           this.phase = SwingPhase.IDLE;
           return { processed: p, swing: null };
         }
@@ -559,7 +565,7 @@ export class SwingDetector {
 
         // Immediately enter RECOVERY to reject follow-through and deceleration duplicates
         this.phase = SwingPhase.RECOVERY;
-        this.recoveryStartMs = t;
+        this.quietSince = Infinity;
         this.cooldownUntilMs = t + cfg.cooldownMs;
         return { processed: p, swing };
       }
@@ -677,7 +683,12 @@ export class SwingDetector {
     }
     // Do not let an earlier wrist flick reverse a clear contact impulse.
     const lateral = avgAx / Math.max(6, Math.hypot(avgAx, avgAz));
-    if (Math.abs(lateral) > 0.25 && lateral * rawAimX < 0) rawAimX = lateral;
+    if (lateral * rawAimX < 0) {
+      rawAimX = Math.abs(lateral) > .25 ? lateral : 0;
+    } else if (Math.abs(lateral)<aimCfg.deadzone && avgAz>cfg.accelStartThreshold) {
+      // The contact is straight even if the preparation had some lateral drift.
+      rawAimX=0;
+    }
     const calScale = rawAimX < 0 ? (cal.leftAimScale ?? 1) : (cal.rightAimScale ?? 1);
     rawAimX = clamp(rawAimX * calScale, -1, 1);
 

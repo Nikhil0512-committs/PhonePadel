@@ -174,6 +174,7 @@ export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<
   root.add(padelCage);
 
   let lastTimeSec = 0;
+  let cheering=false;
 
   return {
     group: root,
@@ -192,6 +193,8 @@ export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<
       padelCage.visible = !isWallMode && ruleset === 'padel_walls';
     },
     updateCrowd(timeSec: number, cheerAmount: number) {
+      if(!cheering && cheerAmount===0) return;
+      cheering=cheerAmount>0;
       const env = Math.min(1, cheerAmount);
       for (const c of crowd) {
         const amp = c.obj.userData?.pose === 'sit' ? 0.028 : 0.13;

@@ -1,3 +1,4 @@
+import { quatFromDeviceOrientation } from '../src/shared/sensorFusion.js';
 import { describe, expect, it } from 'vitest';
 import {
   SwingDetector,
@@ -360,5 +361,40 @@ describe('swing detector', () => {
     expect(rec.swings.length).toBe(1);
     expect(rec.legacyWarning).toBe(true);
     expect(det.getPhase()).toBe(livePhaseBefore);
+  });
+});
+
+describe('motion between rallies',()=>{
+  it.each([8,16,33,50])('rejects an isolated phone jolt at %i ms sampling', stepMs=>{
+    const trace=generateSyntheticSwingTrace('stationary',0,{stepMs,includeOrientation:true});
+    Object.assign(trace[Math.floor(trace.length/2)]!,{ax:17,az:-20,ra:180});
+    expect(new SwingDetector().replayTrace(trace)).toHaveLength(0);
+  });
+
+  it('does not repeat a shot during a prolonged follow-through',()=>{
+    const trace=generateSyntheticSwingTrace('straight_drive',0,{includeOrientation:true});
+    const sustained=trace.map(s=>s.t<200?s:{...s,ax:0,ay:0,az:-10,rb:90});
+    const tail=sustained.slice(-1)[0]!;
+    for(let i=1;i<=48;i++) sustained.push({...tail,t:tail.t+i*16});
+    expect(new SwingDetector().replayTrace(sustained)).toHaveLength(1);
+  });
+
+  it.each([0,95,180,270])('preserves directions after facing %i degrees on a new session',alpha=>{
+    for(const kind of ['left_drive','straight_drive','right_drive'] as const) {
+      const cal=createDefaultCalibration('right');
+      cal.orientationMode='full';
+      cal.neutralQuat=quatFromDeviceOrientation(0,70,0);
+      const saved={...cal.neutralQuat};
+      const detector=new SwingDetector(cal);
+      detector.beginMotionSession();
+      const trace=generateSyntheticSwingTrace(kind,0,{includeOrientation:true,includeBackswing:true})
+        .map(s=>({...s,orientAlpha:alpha}));
+      const shots=trace.map(s=>detector.processSample(s)).filter(Boolean);
+      expect(shots).toHaveLength(1);
+      const x=shots[0]!.aimX!;
+      if(kind==='straight_drive') expect(Math.abs(x)).toBeLessThan(.1);
+      else expect(x*(kind==='left_drive'?-1:1)).toBeGreaterThan(.65);
+      expect(cal.neutralQuat).toEqual(saved);
+    }
   });
 });

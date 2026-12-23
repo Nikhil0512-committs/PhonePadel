@@ -1,3 +1,4 @@
+import {createArenaKit,makeCrowd} from '../src/screen/arenaKit';
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -75,4 +76,20 @@ it.each(['nia','axel'])('loads the articulated %s rig with a paddle and portrait
   for(const joint of ['PaddleSocket','Spine','Elbow_R','Knee_L'])
     expect(scene.getObjectByName(id+'_'+joint)).toBeTruthy();
   expect(readFileSync('public/portraits/'+id+'.webp').length).toBeGreaterThan(1000);
+});
+
+it('returns the crowd to its idle pose and leaves seated bodies unchanged between cheers',()=>{
+  const group=new THREE.Group();
+  const {crowd}=makeCrowd(createArenaKit(),group,
+    [{p:new THREE.Vector3(),ry:0,fan:1,ph:0}],()=>.5);
+  const torso=group.children[0] as THREE.InstancedMesh;
+  const matrix=()=>Array.from(torso.instanceMatrix.array);
+  const idle=matrix();
+  crowd(1,1);
+  expect(matrix()).not.toEqual(idle);
+  crowd(2,0);
+  expect(matrix()).toEqual(idle);
+  const version=torso.instanceMatrix.version;
+  crowd(3,0);
+  expect(torso.instanceMatrix.version).toBe(version);
 });

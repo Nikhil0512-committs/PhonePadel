@@ -599,7 +599,7 @@ class ControllerApp {
     this.motionHelp = '';
     void this.requestWakeLock();
     if(this.calibrated) {
-      this.detector.reset();
+      this.detector.beginMotionSession();
       this.step='ready';
       this.sendReady(true);
       this.render();

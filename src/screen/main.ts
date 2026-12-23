@@ -2141,11 +2141,7 @@ export class PhonePadelScreenApp {
       shot === 'smash' ? 22 : shot === 'topspin' || shot === 'slice' || shot === 'bandeja' ? 14 : 10,
       shot === 'smash' ? 5.6 : 3.4,
     );
-    if (shot === 'smash') {
-      this.courtScene.triggerShake(0.22);
-    } else if (shot === 'bandeja' || shot === 'volley') {
-      this.courtScene.triggerShake(0.08);
-    }
+    // Keep the camera steady during rallies. Regular hits use sound and particles.
     const labelCls = timing.toLowerCase();
     const speedTag = speedKmh > 0 ? ` · ${speedKmh} km/h` : ` · ${Math.round(power * 100)}%`;
     this.showShotPopup(`${timing} · ${shot.toUpperCase()}${speedTag}`, labelCls);

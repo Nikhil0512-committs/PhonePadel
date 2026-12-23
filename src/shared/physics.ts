@@ -97,8 +97,16 @@ export function stepBallPhysics(
   options: StepOptions = {},
 ): StepResult {
   const events: PhysicsEvent[] = [];
-  if (!ball.active) return { events };
-  if (!Number.isFinite(dt) || dt <= 0 || !sanitizeBall(ball)) return { events };
+  advanceBall(ball,dt,options,events);
+  return { events };
+}
+
+// Prediction can run hundreds of substeps for one strike. Reuse one local
+// event list for the whole calculation. Live callers retain independent results.
+function advanceBall(ball:BallState, dt:number, options:StepOptions, events:PhysicsEvent[]):void {
+  if (events.length) events.length=0;
+  if (!ball.active) return;
+  if (!Number.isFinite(dt) || dt <= 0 || !sanitizeBall(ball)) return;
 
   const cfg = GAME_CONFIG.ball;
   const court = GAME_CONFIG.court;
@@ -128,7 +136,7 @@ export function stepBallPhysics(
   ball.pos.y += ball.vel.y * dt;
   ball.pos.z += ball.vel.z * dt;
 
-  if (!sanitizeBall(ball)) return { events };
+  if (!sanitizeBall(ball)) return;
 
   // Decay spin smoothly in flight
   const spinKeep = Math.max(0, 1 - cfg.spinDecayPerSec * dt);
@@ -283,8 +291,6 @@ export function stepBallPhysics(
       }
     }
   }
-
-  return { events };
 }
 
 export interface PredictedLanding {
@@ -306,12 +312,13 @@ export function predictFirstLanding(
 ): PredictedLanding {
   const sim = cloneBallState(ball);
   const dt = GAME_CONFIG.ball.fixedDt;
+  const events:PhysicsEvent[]=[];
   const maxSteps = Math.ceil(GAME_CONFIG.ball.maxSimulationTimePred / dt);
   let hitNet = false;
   let hitWall = false;
 
   for (let i = 1; i <= maxSteps; i++) {
-    const { events } = stepBallPhysics(sim, dt, options);
+    advanceBall(sim, dt, options, events);
     for (const ev of events) {
       if (ev.type === 'net_hit') {
         hitNet = true;
@@ -367,12 +374,14 @@ export function sampleTrajectoryArc(
   const sim = cloneBallState(ball);
   sim.active = true;
   const dt = GAME_CONFIG.ball.fixedDt;
+  const events:PhysicsEvent[]=[];
+  const options:StepOptions={};
   const maxSteps = Math.ceil(maxTimeSec / dt);
   const pts: Vec3[] = [{ ...sim.pos }];
   let bounces = 0;
 
   for (let i = 1; i <= maxSteps; i++) {
-    const { events } = stepBallPhysics(sim, dt);
+    advanceBall(sim, dt, options, events);
     if (i % stepEvery === 0) {
       pts.push({ ...sim.pos });
     }
@@ -405,13 +414,14 @@ export function predictCrossingAtZ(
 ): { pos: Vec3; vel: Vec3; timeSec: number; bouncesBefore: number } | null {
   const sim = cloneBallState(ball);
   const dt = GAME_CONFIG.ball.fixedDt;
+  const events:PhysicsEvent[]=[];
   const maxSteps = Math.ceil(GAME_CONFIG.ball.maxSimulationTimePred / dt);
   let bouncesBefore = 0;
 
   for (let i = 1; i <= maxSteps; i++) {
     const prevZ = sim.pos.z;
     const prevX = sim.pos.x, prevY = sim.pos.y;
-    const { events } = stepBallPhysics(sim, dt, options);
+    advanceBall(sim, dt, options, events);
     for (const ev of events) {
       if (ev.type === 'net_hit' && !ev.crossed) return null;
       if (ev.type === 'ground_bounce') bouncesBefore += 1;
@@ -475,7 +485,9 @@ export function solveBallisticSolution(
   let bestErr = Infinity;
 
   // Iterative shooting refinement (without net obstacle) so drag & Magnus spin converge cleanly on `target`.
+  const events:PhysicsEvent[]=[];
   const maxSteps = Math.ceil((safeT + 1.4) / dt);
+  const trialOptions = { wallMode: true, wallZ: -999 };
   for (let iter = 0; iter < sCfg.maxIterations; iter++) {
     const sim = createBallState(start);
     sim.active = true;
@@ -488,7 +500,7 @@ export function solveBallisticSolution(
     let landT = safeT;
     let found = false;
     for (let s = 1; s <= maxSteps; s++) {
-      const { events } = stepBallPhysics(sim, dt, { wallMode: true, wallZ: -999 });
+      advanceBall(sim, dt, trialOptions, events);
       const b = events.find((e) => e.type === 'ground_bounce');
       if (b) {
         landedX = b.pos.x;
@@ -531,7 +543,7 @@ export function solveBallisticSolution(
   let hitNet = false;
   let landed = false;
   for (let s = 1; s <= maxSteps; s++) {
-    const { events } = stepBallPhysics(check, dt, stepOptions);
+    advanceBall(check, dt, stepOptions, events);
     for (const ev of events) {
       if (ev.type === 'net_hit' && !ev.crossed) {
         hitNet = true;
@@ -595,7 +607,9 @@ export function solveWallSolution(
   let bestHit: Vec3 = { x: wallTarget.x, y: wallTarget.y, z: faceZ };
   let foundWall = false;
 
+  const events:PhysicsEvent[]=[];
   const maxSteps = Math.ceil((safeT + 0.9) / dt);
+  const trialOptions = { wallMode: true, wallZ };
   for (let iter = 0; iter < sCfg.maxIterations; iter++) {
     const sim = createBallState(start);
     sim.active = true;
@@ -607,7 +621,7 @@ export function solveWallSolution(
     let hitT = safeT;
     let bouncedFirst = false;
     for (let s = 1; s <= maxSteps; s++) {
-      const { events } = stepBallPhysics(sim, dt, { wallMode: true, wallZ });
+      advanceBall(sim, dt, trialOptions, events);
       const w = events.find((e) => e.type === 'wall_hit');
       if (w) {
         hitPos = { ...w.pos };
