@@ -738,6 +738,8 @@ body {
 .paddle-status,.paddle-tools,.aim-row{display:flex;align-items:center;gap:7px}
 .paddle-status{font-weight:800;font-size:12px;text-transform:capitalize}
 .paddle-status img{width:32px;height:30px;border-radius:9px;background:#275574;object-fit:cover}
+.paddle-status .fuel-title{margin-left:auto;color:#e5f2ff}
+@media(max-width:380px){.paddle-status{gap:4px;font-size:11px}.paddle-status img{width:26px;height:26px}}
 .paddle-status meter{flex:1;width:0;height:16px;min-width:30px}
 .paddle-status meter::-webkit-meter-optimum-value{background:#41efb3}
 .paddle-tools>* , .aim-row>*{flex:1;min-width:0}

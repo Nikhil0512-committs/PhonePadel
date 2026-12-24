@@ -1550,17 +1550,17 @@ body,
 .friend-tabs button {font-size:clamp(11px,3vw,13px)}
 
 /* Energy sits inside the score panels, clear of the court. */
-.energy-bar {display:flex;align-items:center;gap:4px;min-width:0;width:100%;margin-top:4px;
+.energy-bar {display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 4px;min-width:0;width:100%;margin-top:4px;
   font:700 10px/1.2 system-ui;font-variant-numeric:tabular-nums;color:var(--fuel)}
-.energy-bar small {font-size:inherit;color:#e5f2ff}
-.energy-bar small:empty {display:none}
-.energy-bar i {flex:1;min-width:14px;height:5px;border-radius:5px;background:#ffffff2b;overflow:hidden}
+.energy-bar small {font-size:inherit;color:#e5f2ff;text-align:left;letter-spacing:0;white-space:nowrap}
+.energy-bar i {grid-column:1/-1;grid-row:2;min-width:14px;height:5px;border-radius:5px;background:#ffffff2b;overflow:hidden}
 .energy-bar i::before {content:'';display:block;height:100%;background:var(--fuel);border-radius:5px;
   transform-origin:left;transform:scaleX(var(--remaining));transition:transform .14s linear}
-.energy-bar b {min-width:3.1em;text-align:right}
-.score-box .energy-bar {min-width:60px;max-width:92px}
+.energy-bar b {grid-row:1;grid-column:2;text-align:right;letter-spacing:0}
+.score-box .energy-bar {min-width:69px;max-width:104px}
 .duo-energy {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;letter-spacing:0}
-.duo-energy .energy-bar {min-width:76px}
+.duo-energy .energy-bar {min-width:88px}
+@media(max-width:460px){.duo-hud:has(.duo-energy){max-width:calc(100vw - 80px);padding-inline:5px}.duo-energy .energy-bar{min-width:0;font-size:9px}}
 .char-chip .endurance {display:block;font-size:10px;line-height:1.25;color:#94e6cb;white-space:nowrap}
 
 .lobby-grid .char-strip {grid-template-columns:repeat(9,minmax(66px,1fr));overflow-x:auto;padding-bottom:4px}

@@ -1,7 +1,7 @@
 export function energyBar(index:number,label='') {
   return '<span class="energy-bar" data-energy="'+index+'" role="meter" aria-label="'+
     (label ? label+' ' : '')+'Energy" aria-valuemin="0" aria-valuemax="100">'+
-    '<small>'+label+'</small><i></i><b></b></span>';
+    '<small>'+(label ? label+' · ' : '')+'Energy</small><i></i><b></b></span>';
 }
 
 // Cache the nodes between HUD renders. Only change a bar when its whole

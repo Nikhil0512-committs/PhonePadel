@@ -1424,7 +1424,7 @@ class ControllerApp {
       ${inPlay && phase==='match' ? `<div class="paddle-status">
         <img crossorigin="anonymous" src="${imageUrl(`/portraits/${activeChar}.webp`)}" alt="">
         <span>${motion?'Motion':'Touch'} · <span id="grip-name">${grip}</span> hand</span>
-        <meter aria-label="Energy" min="0" max="100" low="28" high="55" optimum="100" value="${fuel}"></meter>
+        <span class="fuel-title">Energy</span><meter aria-label="Energy" min="0" max="100" low="28" high="55" optimum="100" value="${fuel}"></meter>
         <strong id="fuel-label">${fuel}%</strong>
       </div>`:''}
       ${inPlay || phase==='tutorial' || phase==='test_lab' ? actionArea : ''}

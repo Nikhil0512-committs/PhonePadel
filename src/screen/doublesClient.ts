@@ -377,7 +377,9 @@ export class DoublesClient {
       const c=this.pending.shift()!;
       this.previousContact=c;
       if(latest.time-c.time>.25) continue;
-      if(!latest.rules.awaitingServe) impact=c.pos;
+      // Pin on-time contacts only. Replaying an old contact after a dropped
+      // frame would put the ball behind its path, then skip ahead next frame.
+      if(!latest.rules.awaitingServe && this.renderTime-c.time<=1/120) impact=c.pos;
       if(c.kind==='hit') {
         const hit=c.event, slot=this.rig(hit.seat);
         this.scene.triggerSwingAnim(slot,hit.side,hit.shot,hit.pos);

@@ -182,6 +182,22 @@ it('keeps the displayed guest ball continuous during corrections and ignores old
   expect(app.ball.active).toBe(true);
 });
 
+it('eases a same-flight packet gap but cuts immediately to a new shot',()=>{
+  const app=game();
+  Object.assign(app,{isOnlineGuest:true,lastAppliedEventSeq:1,lastAppliedSnapSeq:0,
+    guestCorrection:{x:0,y:0,z:0},prevBallPos:{...app.ball.pos,z:4.9}});
+  const snap={type:'host_snap',seq:1,rallyId:1,ballFlightId:1,
+    p1Pos:app.p1Pos,p2Pos:app.p2Pos,ballActive:true,
+    ballPos:{...app.ball.pos,z:5.85},ballVel:{...app.ball.vel},topspin:0,sidespin:0};
+  app.handlePeerData(snap);
+  expect(app.ball.pos.z).toBeCloseTo(5.85);
+  expect(app.ball.pos.z+app.guestCorrection.z).toBeCloseTo(5);
+  expect(app.prevBallPos.z+app.guestCorrection.z).toBeCloseTo(4.9);
+  app.handlePeerData({...snap,seq:2,ballFlightId:2,ballVel:{...snap.ballVel,z:-10}});
+  expect(app.guestCorrection.z).toBe(0);
+  expect(app.ball.vel.z).toBe(-10);
+});
+
 it('retains early LAN candidates and falls back when an open channel loses its route', async () => {
   const addIceCandidate = vi.fn();
   class Peer {

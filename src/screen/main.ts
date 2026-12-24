@@ -3137,8 +3137,8 @@ export class PhonePadelScreenApp {
         this.p1VelX = msg.p1VelX;
         this.p2VelX = msg.p2VelX;
 
-        this.invalidateFlightPrediction();
         if (!msg.ballActive) {
+          this.invalidateFlightPrediction();
           this.ball.active = false;
           return;
         }
@@ -3147,13 +3147,15 @@ export class PhonePadelScreenApp {
           msg.ballPos.y - this.ball.pos.y,
           msg.ballPos.z - this.ball.pos.z,
         );
-        if (
-          !this.ball.active ||
-          msg.rallyId !== this.rallyId ||
-          msg.ballFlightId !== this.ballFlightId ||
-          drift > GAME_CONFIG.online.hardSnapThresholdM + Math.min(.4,timing.jitter*9) ||
-          this.ball.vel.y * msg.ballVel.y < -1 && msg.ballVel.y > 0
-        ) {
+        // A brief packet gap at smash speed can account for over a metre.
+        // Correct the simulation immediately, but preserve visual continuity
+        // for same-flight updates. Never interpolate across changes of shot.
+        const threshold=GAME_CONFIG.online.hardSnapThresholdM + Math.min(.4,timing.jitter*9);
+        if (!this.ball.active || msg.rallyId !== this.rallyId ||
+            msg.ballFlightId !== this.ballFlightId || drift > threshold+.55 ||
+            this.ball.vel.y * msg.ballVel.y < -1 && msg.ballVel.y > 0 ||
+            this.ball.vel.z * msg.ballVel.z < -1) {
+          this.invalidateFlightPrediction();
           this.rallyId = msg.rallyId;
           this.ballFlightId = msg.ballFlightId;
           this.ball.active = true;
@@ -3164,7 +3166,8 @@ export class PhonePadelScreenApp {
           this.ball.topspin = msg.topspin;
           this.ball.sidespin = msg.sidespin;
         } else if (drift > 0.04) {
-          const b = GAME_CONFIG.online.softSnapBlend;
+          this.invalidateFlightPrediction();
+          const b = drift>threshold ? 1 : GAME_CONFIG.online.softSnapBlend/(1+timing.jitter*12);
           // Move both interpolation endpoints together and ease out only the
           // visual displacement. Physics still receives the correction immediately.
           for (const axis of ['x', 'y', 'z'] as const) {
@@ -3510,7 +3513,10 @@ export class PhonePadelScreenApp {
         : this.ball.pos;
 
     if (this.isOnlineGuest && this.ball.active && !showServePreview) {
-      const decay = Math.exp(-baseDt/(.042+1.2*(this.guestTiming?.jitter ?? 0)));
+      // Limit correction speed so bursty packets don't briefly reverse flight.
+      const error=Math.hypot(this.guestCorrection.x,this.guestCorrection.y,this.guestCorrection.z);
+      const decay = Math.max(Math.exp(-baseDt/(.042+1.2*(this.guestTiming?.jitter ?? 0))),
+        1-baseDt*8/Math.max(error,.001));
       for (const axis of ['x', 'y', 'z'] as const) {
         this.guestCorrection[axis] *= decay;
         renderBallPos[axis] += this.guestCorrection[axis];

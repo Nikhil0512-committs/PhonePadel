@@ -180,6 +180,8 @@ export class CourtScene {
   private ripples: Ripple[] = [];
   private trailMeshes: THREE.Mesh[] = [];
   private trailPositions: THREE.Vector3[] = [];
+  private trailElapsed=0;
+  private lastTrailPoint=new THREE.Vector3();
   private trailColor = new THREE.Color('#ffe938');
   private particleGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   private lastShadowMs = -Infinity;
@@ -570,7 +572,8 @@ export class CourtScene {
   }
 
   clearTrail(): void {
-    this.trailPositions = [];
+    this.trailPositions.length=0;
+    this.trailElapsed=0;
     for (const m of this.trailMeshes) m.visible = false;
   }
 
@@ -925,8 +928,21 @@ export class CourtScene {
       (this.shadowMesh.material as THREE.MeshBasicMaterial).opacity = 0.45 * heightFactor;
 
       if (ballTrailEnabled && !paused) {
-        const recycled = this.trailPositions.length === this.trailMeshes.length ? this.trailPositions.pop() : undefined;
-        this.trailPositions.unshift((recycled ?? new THREE.Vector3()).copy(visualPos));
+        // Sample in seconds, not frames. The tail keeps a consistent length
+        // across 30/60/120 Hz and doesn't stretch when a frame arrives late.
+        const interval=1/60;
+        if(!this.trailPositions.length) {
+          this.lastTrailPoint.copy(visualPos);
+          this.trailPositions.push(visualPos.clone());
+        }
+        this.trailElapsed+=fxDt;
+        while(this.trailElapsed>=interval) {
+          this.trailElapsed-=interval;
+          const recycled=this.trailPositions.length===this.trailMeshes.length ? this.trailPositions.pop() : undefined;
+          this.trailPositions.unshift((recycled ?? new THREE.Vector3()).lerpVectors(
+            this.lastTrailPoint,visualPos,1-this.trailElapsed/fxDt));
+        }
+        this.lastTrailPoint.copy(visualPos);
         this.trailMeshes.forEach((m, idx) => {
           const pt = this.trailPositions[idx];
           if (!pt || idx === 0) {
@@ -935,7 +951,7 @@ export class CourtScene {
           }
           const fade = 1 - idx / this.trailMeshes.length;
           m.visible = true;
-          m.position.copy(pt);
+          m.position.lerpVectors(pt,this.trailPositions[idx-1]!,this.trailElapsed/interval);
           m.scale.setScalar(0.28 + fade * 0.62);
           const mat = m.material as THREE.MeshBasicMaterial;
           mat.color.copy(this.trailColor);
@@ -1067,7 +1083,6 @@ export class CourtScene {
           : { pos: GAME_CONFIG.camera.singlesPos, look: GAME_CONFIG.camera.singlesLookAt };
     const shiftX = tutorialView ? 0 : params.focusX * GAME_CONFIG.camera.followXFactor;
     this.cameraTargetPos.set(camCfg.pos.x + shiftX, camCfg.pos.y, camCfg.pos.z);
-    this.cameraTargetLook.set(camCfg.look.x + shiftX * 0.45, camCfg.look.y, camCfg.look.z);
 
     const alpha = 1 - Math.exp(-GAME_CONFIG.camera.followLerp * dt);
     // Cut directly to the other baseline on a seat change. Panning through
@@ -1077,6 +1092,10 @@ export class CourtScene {
     } else {
       this.camera.position.lerp(this.cameraTargetPos, alpha);
     }
+
+    // Track the same smoothed lateral shift for both camera and gaze.
+    const trackedShift=this.camera.position.x-camCfg.pos.x;
+    this.cameraTargetLook.set(camCfg.look.x+trackedShift*.45,camCfg.look.y,camCfg.look.z);
 
     if (this.kitchenHighlightGroup.visible) {
       const mat = (this.kitchenHighlightGroup.children[0] as THREE.Mesh)

@@ -27,6 +27,24 @@ it('charges actual work independently of frame rate and rewards larger reserves'
   expect(rowan.speedFactor).toBeGreaterThan(steps.speedFactor);
 });
 
+it('slows every character progressively down to a walk, then recovers',()=>{
+  for(const {id} of GAME_CONFIG.characters) {
+    const m=new Stamina(id);
+    let last=1;
+    for(let i=1;i<=10;i++) {
+      m.rally(m.max*.1/.65,0);
+      expect(m.speedFactor).toBeLessThanOrEqual(last);
+      if(i===5) expect(m.speedFactor).toBeLessThan(.87);
+      if(i===8) expect(m.speedFactor).toBeLessThan(.55);
+      last=m.speedFactor;
+    }
+    expect(m.percent).toBe(0);
+    expect(last).toBeCloseTo(.2);
+    m.rest(1);
+    expect(m.speedFactor).toBeGreaterThan(last);
+  }
+});
+
 it('limits fatigue, restores energy between points and retains match wear',()=>{
   const m=new Stamina('jake');
   m.contact(.8);
@@ -36,7 +54,7 @@ it('limits fatigue, restores energy between points and retains match wear',()=>{
   expect(m.percent).toBeLessThan(100);
   m.rally(120,500);
   expect(m.percent).toBe(0);
-  expect(m.speedFactor).toBeCloseTo(.82);
+  expect(m.speedFactor).toBeCloseTo(.2);
   m.rest(1);
   expect(m.percent).toBe(5);
   m.rest(60);
@@ -58,7 +76,7 @@ it('slows human and CPU recovery steps but leaves fresh movement intact',()=>{
   };
   const fresh=speeds(false), tired=speeds(true);
   expect(fresh[0]).toBeCloseTo(GAME_CONFIG.hitting.autoRunSpeedMps);
-  for(let i=0;i<2;i++) expect(tired[i]).toBeCloseTo(fresh[i]!*.82);
+  for(let i=0;i<2;i++) expect(tired[i]).toBeCloseTo(fresh[i]!*.2);
 });
 
 it('tracks active doubles seats independently, including bots, and freezes spectators',()=>{

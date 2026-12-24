@@ -12,7 +12,7 @@ export const passives:Record<CharacterId,string>={
   marcus:'Heavy hitter · Smashes cost 25% less energy',
   kai:'Quick hands · Volleys cost 25% less energy',
   mira:'Second wind · Recover 20% more between rallies',
-  rowan:'Iron will · Fatigue slows movement by at most 14%',
+  rowan:'Iron will · Lose less speed while energy lasts',
   nia:'Soft hands · Dinks and drops cost 30% less energy',
   axel:'Last stand · Hits cost 20% less below 40% energy',
 };
@@ -30,10 +30,12 @@ export class Stamina {
   get percent() { return Math.round(100*this.remaining/this.max); }
 
   get speedFactor() {
-    // Leave fresh footwork intact. Ease into fatigue without a speed cliff.
-    const tired=Math.max(0,1-this.remaining/(this.max*.8));
-    const fatigue=this.character==='rowan'?.14:.18;
-    return 1-fatigue*tired*tired*(3-2*tired);
+    // Full stride above 85%. Continuous effort matters most near exhaustion.
+    // Rowan resists fatigue mid-rally but runs out like everyone else.
+    const tired=Math.max(0,1-this.remaining/(this.max*.85));
+    const strain=tired*tired*(2-tired);
+    const resist=this.character==='rowan' ? .32*strain*(1-strain) : 0;
+    return 1-.8*strain+resist;
   }
 
   private spend(effort:number) {
