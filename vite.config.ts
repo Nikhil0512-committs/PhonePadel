@@ -46,6 +46,12 @@ export default defineConfig(({command}) => ({
   build: {
     target: 'es2022',
     rollupOptions: {
+      // Rotate immutable URLs after correcting production MIME headers.
+      output: {
+        entryFileNames: 'assets/[name]-v2-[hash].js',
+        chunkFileNames: 'assets/[name]-v2-[hash].js',
+        assetFileNames: 'assets/[name]-v2-[hash][extname]',
+      },
       input: {
         screen: resolve(__dirname, 'index.html'),
         controller: resolve(__dirname, 'controller/index.html'),
