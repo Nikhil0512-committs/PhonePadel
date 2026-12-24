@@ -50,7 +50,7 @@ function neonSocket(host: string, port: number) {
 
 export async function connectDatabase(): Promise<Pool> {
   let url = process.env.PHONEPADEL_DATABASE_URL;
-  if (!url && process.platform === 'win32' && existsSync(join(process.env.LOCALAPPDATA!, 'PhonePadel/neon.dpapi'))) {
+  if (!url && process.platform === 'win32' && process.env.LOCALAPPDATA && existsSync(join(process.env.LOCALAPPDATA, 'PhonePadel/neon.dpapi'))) {
     url = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       `$ErrorActionPreference = 'Stop'; Import-Module "$PSHOME\\Modules\\Microsoft.PowerShell.Security"; $pw = Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'PhonePadel/neon.dpapi') | ConvertTo-SecureString; [Console]::Write([Net.NetworkCredential]::new('', $pw).Password)`],
       { encoding: 'utf8', windowsHide: true });
@@ -69,7 +69,8 @@ export async function connectDatabase(): Promise<Pool> {
     user: decodeURIComponent(endpoint.username), password: decodeURIComponent(endpoint.password),
     ssl: { rejectUnauthorized: true, servername: endpoint.hostname },
     enableChannelBinding: true,
-    max: 4, idleTimeoutMillis: 60000, connectionTimeoutMillis: 12000, statement_timeout: 10000,
+    max: 4, idleTimeoutMillis: 60000, connectionTimeoutMillis: 15000, statement_timeout: 10000,
+    query_timeout: 20000, keepAlive: true, keepAliveInitialDelayMillis: 10000,
   });
   pool.on('error', () => console.warn('Database connection interrupted'));
   try {
@@ -127,7 +128,10 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
     res.set('Cache-Control','no-store');
     const fail = (status:number, error:string) => { res.status(status).json({error}); };
     const db = getStore();
-    if (!db) return fail(503,'Account service offline. No XP will be saved.');
+    if (!db) {
+      res.status(503).json({error:'Account service offline. No XP will be saved.',practice:true});
+      return;
+    }
     const key = sessionKey(req.headers.cookie);
     const b = req.body ?? {};
     try {

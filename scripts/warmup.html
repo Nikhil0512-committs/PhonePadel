@@ -1,0 +1,32 @@
+<style>
+#pp-warm{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 50% 25%,#114253 0%,#071c2b 52%,#061420 95%);color:#f3fffe;text-align:center;font:500 16px/1.5 system-ui,sans-serif;color-scheme:dark;animation:pp-show .2s .22s backwards}
+#pp-warm section{padding:32px 14px;max-width:490px}
+#pp-warm .brand{font-size:22px;font-weight:950;letter-spacing:-1px;color:#ebfffc}
+#pp-warm .brand span{color:#4ff1c6}
+#pp-warm svg{display:block;margin:26px auto 20px;width:min(72vw,300px);overflow:visible}
+#pp-warm h1{color:inherit;font:850 clamp(24px,5vw,36px)/1.14 system-ui;letter-spacing:-.045em;margin:0 0 14px}
+#pp-warm p{font-size:15px;letter-spacing:0;color:#b5d3df;max-width:340px;margin:0 auto 22px}
+#pp-warm button{cursor:pointer;color:#05242c;background:#59efca;font:750 15px system-ui;border-radius:14px;padding:13px 24px;min-height:46px;border:0}
+#pp-warm button:disabled{opacity:.65}
+#pp-warm .ball{animation:pp-bounce 1.2s infinite;transform-origin:150px 84px}
+@keyframes pp-bounce{0%,100%{transform:translateY(0);animation-timing-function:ease-out}50%{transform:translateY(-67px) rotate(180deg);animation-timing-function:ease-in}}
+@keyframes pp-show{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){#pp-warm,#pp-warm .ball{animation:none}}
+</style>
+<div id="pp-warm">
+  <section>
+    <div class="brand">Phone<span>Padel</span></div>
+    <svg viewBox="0 0 300 144" aria-hidden="true">
+      <path d="M67 64H233L293 136H7Z" fill="#19706f" stroke="#98f8e0" stroke-width="2"/>
+      <path d="M46 89H254L268 106H32Z" fill="#35c49f"/>
+      <path d="M46 89H254M32 106H268M150 64V89M150 106V136" stroke="#b0fce2" stroke-width="1.7"/>
+      <path d="M34 78V98H266V78" fill="#093143" stroke="#88ccce" stroke-width="2"/>
+      <path d="M34 78H266" stroke="#ffffff" stroke-width="3"/>
+      <ellipse cx="150" cy="102" rx="18" ry="4" fill="#041820" opacity=".55"/>
+      <g class="ball"><circle cx="150" cy="84" r="16" fill="#e0ff55"/><path d="M143 78h.1m13 1h.1m-8 7h.1m10 4h.1m-16 2h.1" stroke="#729330" stroke-width="5" stroke-linecap="round"/></g>
+    </svg>
+    <h1>Warming up your court…</h1>
+    <p role="status">Connecting to PhonePadel. This can take a minute after a break.</p>
+    <button type="button" hidden>Retry now</button>
+  </section>
+</div>

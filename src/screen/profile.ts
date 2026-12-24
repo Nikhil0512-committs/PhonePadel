@@ -8,7 +8,9 @@ async function api<T>(path: string, data?: object): Promise<T> {
     ...(data ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)} : {}),
   });
   const body = await response.json();
-  if (!response.ok) throw Error(body.error || 'Connection failed');
+  if (!response.ok) throw Object.assign(Error(body.error || 'Connection failed'),{
+    practice:body.practice===true,status:response.status
+  });
   return body as T;
 }
 
@@ -27,12 +29,43 @@ export async function boot(start: () => void) {
   root.textContent = 'Opening PhonePadel…';
   document.body.append(root);
   const enter = () => { root.remove(); start(); };
-  try {
-    profile = await api<Profile | null>('me');
-  } catch {
-    enter();
-    return;
+  window.dispatchEvent(new Event('pp-accounts'));
+  const panel=document.getElementById('pp-warm') ?? root;
+  const message=panel.querySelector('p') ?? root;
+  const retry=panel.querySelector('button') ?? document.createElement('button');
+  const ready=()=>window.dispatchEvent(new Event('pp-ready'));
+  let attempts=0;
+  // Retry only the read-only session lookup. Never replay logins or score writes.
+  while(true) {
+    try {
+      profile=await api<Profile|null>('me');
+      break;
+    } catch(err) {
+      const failure=err as {practice?:boolean;status?:number};
+      if(failure.practice) {ready();enter();return;}
+      const automatic=attempts<8 && (!failure.status || failure.status>=500);
+      const seconds=Math.min(15,2**Math.min(++attempts,4));
+      message.textContent=automatic ? 'Connecting to player accounts. Retrying in '+seconds+' seconds.'
+        : 'Player accounts are unavailable. Please try again.';
+      retry.textContent='Retry now';
+      retry.hidden=retry.disabled=false;
+      if(!retry.isConnected) panel.append(retry);
+      await new Promise<void>(resolve=>{
+        const resume=()=>{
+          clearTimeout(timer);
+          window.removeEventListener('online',resume);
+          retry.disabled=true;
+          retry.onclick=null;
+          resolve();
+        };
+        const timer=automatic ? window.setTimeout(resume,seconds*1000) : undefined;
+        if(automatic) window.addEventListener('online',resume);
+        retry.onclick=()=>{attempts=0;resume();};
+      });
+      message.textContent='Reconnecting to player accounts…';
+    }
   }
+  ready();
   if (profile) { enter(); return; }
   let signup = new URLSearchParams(location.search).get('signup')==='1';
   const draw = () => {

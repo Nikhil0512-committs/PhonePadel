@@ -31,14 +31,22 @@ npm run build
 npm start
 ```
 
-The Node server serves the TV and controller pages and handles WebSocket connections. It reads the port from PORT. Production health checks require a working Neon database.
+The Node server serves the TV and controller pages and handles WebSocket connections. It reads the port from PORT. The Render health check at /healthz reports web process availability. The separate accountsReady flag reflects the last known Neon connection state. Health checks never query Neon.
+
+## Automatic recovery
+
+The server retries failed account startup with increasing delays capped at about one minute. After an interrupted query it checks the existing pool with SELECT 1. It never replays a write. A lost connection during a match can still affect XP or unsaved progress. Active rooms are in memory and cannot survive a full process restart.
+
+Production pages include a warming screen. After a successful visit, the service worker can also supply it locally when a navigation takes longer than 4.5 seconds, returns a server error or loses connectivity. It keeps the original URL including the room code. A first visit can still receive the hosting provider's own error page before any game code has loaded. Automatic retries are bounded and only run during startup or while reconnecting. Retry now starts another attempt. There is no external keep-alive service.
+
+Run npm run build before checking recovery locally. Visit the homepage, wait for the service worker to activate, stop the local web process, and navigate to /controller/?room=ABCD in the same browser. Restart the process and verify the original URL resumes without a manual reload.
 
 ## Deploy on Render
 
 1. Connect this repository using **New → Blueprint** and select the main branch.
 2. Review [render.yaml](render.yaml). It requests one free Node web service in Singapore.
 3. Set PHONEPADEL_DATABASE_URL to a fresh pooled Neon PostgreSQL connection string in Render. Keep credentials out of Git. The server applies [the account schema](server/accounts.sql) at startup.
-4. Deploy and check that /healthz returns HTTP 200 with ready set to true. Open the assigned HTTPS URL and test pairing, sign-in and a match.
+4. Deploy and check that /healthz returns HTTP 200 with ready and accountsReady both true. Open the assigned HTTPS URL and test pairing, sign-in and a match.
 
 The deployment uses the assigned onrender.com hostname for origin checks. Review those checks before adding a custom domain. Active rooms are held in memory and can be interrupted by a restart or redeploy. Account progress is stored in Neon.
 

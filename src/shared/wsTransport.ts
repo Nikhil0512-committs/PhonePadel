@@ -28,6 +28,7 @@ export class WebSocketTransport implements ConnectionTransport {
   private pingTimer: number | null = null;
   private reconnectTimer: number | null = null;
   private reconnectAttempt = 0;
+  private lastResponse=0;
   private manualClose = false;
 
   private messageHandlers = new Set<(message: ServerToClientMessage) => void>();
@@ -74,14 +75,17 @@ export class WebSocketTransport implements ConnectionTransport {
       this.ws = ws;
 
       ws.addEventListener('open', () => {
-        this.reconnectAttempt = 0;
+        if(this.ws!==ws) return;
+        this.lastResponse=performance.now();
         this.setStatus('connected');
         this.startPingLoop();
         this.sendPing();
       });
 
       ws.addEventListener('message', (event) => {
-        if (typeof event.data !== 'string') return;
+        if (this.ws!==ws || typeof event.data !== 'string') return;
+        this.lastResponse=performance.now();
+        this.reconnectAttempt=0;
         let parsed: unknown;
         try {
           parsed = JSON.parse(event.data);
@@ -108,6 +112,7 @@ export class WebSocketTransport implements ConnectionTransport {
       });
 
       ws.addEventListener('close', () => {
+        if(this.ws!==ws) return;
         this.stopPingLoop();
         this.rttEst.reset();
         this.ws = null;
@@ -138,6 +143,7 @@ export class WebSocketTransport implements ConnectionTransport {
     this.manualClose = true;
     this.clearReconnectTimer();
     this.stopPingLoop();
+    this.rttEst.reset();
     if (this.ws) {
       this.ws.close();
       this.ws = null;
@@ -190,7 +196,20 @@ export class WebSocketTransport implements ConnectionTransport {
 
   private startPingLoop(): void {
     this.stopPingLoop();
-    this.pingTimer = window.setInterval(() => this.sendPing(), this.pingIntervalMs);
+    this.pingTimer = window.setInterval(() => {
+      // Recover half-open sockets even if the network never delivers a close.
+      if(performance.now()-this.lastResponse>Math.max(20000,this.pingIntervalMs*5)) {
+        const stale=this.ws;
+        this.ws=null;
+        this.stopPingLoop();
+        this.rttEst.reset();
+        stale?.close();
+        if(this.autoReconnect && !this.manualClose) this.scheduleReconnect();
+        else this.setStatus('disconnected');
+        return;
+      }
+      this.sendPing();
+    }, this.pingIntervalMs);
   }
 
   private stopPingLoop(): void {
@@ -203,7 +222,7 @@ export class WebSocketTransport implements ConnectionTransport {
   private scheduleReconnect(): void {
     this.clearReconnectTimer();
     this.setStatus('reconnecting');
-    const delay = Math.min(4000, 400 * Math.pow(1.6, this.reconnectAttempt));
+    const delay = Math.min(8000, 400 * Math.pow(1.6, this.reconnectAttempt))*(.85+.3*Math.random());
     this.reconnectAttempt += 1;
     this.reconnectTimer = window.setTimeout(() => this.connect(), delay);
   }

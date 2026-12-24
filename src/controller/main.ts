@@ -1706,3 +1706,4 @@ class ControllerApp {
 }
 
 new ControllerApp();
+window.dispatchEvent(new Event('pp-ready'));
