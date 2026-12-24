@@ -33,3 +33,13 @@ The Node server serves the TV and controller pages and handles WebSocket connect
 4. Deploy and check that /healthz returns HTTP 200 with ready set to true. Open the assigned HTTPS URL and test pairing, sign-in and a match.
 
 The deployment uses the assigned onrender.com hostname for origin checks. Review those checks before adding a custom domain. Active rooms are held in memory and can be interrupted by a restart or redeploy. Account progress is stored in Neon.
+
+## Optional Cloudflare Realtime TURN
+
+The default configuration uses free STUN discovery, direct WebRTC and the existing WebSocket fallback. No TURN key is required. Keep PHONEPADEL_TURN_ENABLED unset or false for zero TURN usage. The [Cloudflare pricing page](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) describes a shared TURN and SFU allowance and paid overages. Request limits cannot cap bandwidth.
+
+If billing has been approved separately, create a [Cloudflare TURN key](https://developers.cloudflare.com/realtime/turn/generate-credentials/) and store TURN_KEY_ID and TURN_KEY_API_TOKEN as private Render service environment variables. The token is the TURN key secret. Never use VITE_ variables or commit secrets. Only setting PHONEPADEL_TURN_ENABLED to true with both secrets configured enables credential issuance. Restart the service after changing the settings.
+
+When enabled, a failed direct connection retries with temporary credentials. The server requires a live signed-in screen and connected peer. A paired phone can request its own credentials only within 15 seconds of the screen's relay offer. Credentials last one hour and the client reuses them for up to 30 minutes in memory. Disabling issuance leaves existing credentials valid until expiry unless revoked at Cloudflare.
+
+Press N during 1v1 to check the selected route and round-trip time. TURN indicates a relayed candidate at either end. WS indicates the existing WebSocket fallback. Doubles still uses its authoritative WebSocket match server. Its phone links can use TURN.

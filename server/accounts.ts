@@ -1,4 +1,5 @@
 import { clientAddress, renderOrigin, renderRequest, RateLimit } from './limits.js';
+import { TurnIssuer, turnEnabled } from './turn.js';
 import { Friends } from './friends.js';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
@@ -109,6 +110,8 @@ export async function member(db: Store, key: string) {
 export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefined) {
   const router = express.Router();
   const friends=new Friends(rooms);
+  const turn=new TurnIssuer();
+  const turnIps=new RateLimit(8,1/60);
   const attempts=new RateLimit(12,.2);
   let active = 0;
   const apiLimit=new RateLimit(60,5);
@@ -177,6 +180,23 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
             req.headers.origin !== req.protocol + '://' + req.headers.host)) return fail(403,'Use the game screen.');
       const secure = renderRequest(req.headers) || req.secure || req.hostname.endsWith('.trycloudflare.com');
       if (!secure && !['localhost','127.0.0.1'].includes(req.hostname)) return fail(403,'Sign in over HTTPS.');
+      if (req.path === '/turn') {
+        if (!turnEnabled()) { res.status(204).end(); return; }
+        if (!turnIps.take(clientAddress(req))) return fail(429,'Please retry later.');
+        // The controller has no login cookie. Allow only the paired phone
+        // during a short retry window opened by its authenticated screen.
+        const session=()=>b.playerToken!==undefined
+          ? rooms.controllerRelaySession(b.roomCode,b.playerToken)
+          : rooms.hasRelayPeer(key) ? key : undefined;
+        const owner=session();
+        if (!owner) return fail(403,'Connect a second device first.');
+        const player=(await db.query('select player id from phonepadel.sessions where token=$1 and expires>now()',[owner])).rows[0];
+        if (!player) return fail(401,'Sign in to use the relay.');
+        const grant=await turn.issue(player.id);
+        if (!grant || session()!==owner) { res.status(204).end(); return; }
+        res.json(grant);
+        return;
+      }
       if (req.path === '/logout') {
         await db.query('delete from phonepadel.sessions where token=$1',[key]);
         res.clearCookie('pp_session',{path:'/'}).json({ok:true});

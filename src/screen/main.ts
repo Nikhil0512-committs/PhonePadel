@@ -1,3 +1,4 @@
+import { configureTurn } from '../shared/turn.client.js';
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { remainingIntro, introDurationMs } from '../shared/gameIntro.js';
@@ -94,6 +95,7 @@ import { CourtScene, SHOT_COLORS, type TimingRingState } from './courtScene.js';
 import { renderPhoneMotionSvg } from './tutorialGraphic.js';
 
 interface ServerInfo {
+  turnEnabled?:boolean;
   origin: string;
   publicUrl: string | null;
   isHttps: boolean;
@@ -473,6 +475,7 @@ export class PhonePadelScreenApp {
       const res = await fetch('/api/info');
       if (res.ok) {
         this.serverInfo = (await res.json()) as ServerInfo;
+        configureTurn(this.serverInfo.turnEnabled===true);
         if (this.roomCode) {
           await this.updateQrCode();
         }
@@ -575,7 +578,7 @@ export class PhonePadelScreenApp {
           this.hudStateDirty = true;
           break;
         case 'peer_rtc_offer':
-          void this.peerLink?.handleOffer(msg.sdp);
+          void this.peerLink?.handleOffer(msg.sdp,msg.retry);
           break;
         case 'peer_rtc_ice':
           void this.peerLink?.handleIce(msg.candidate);

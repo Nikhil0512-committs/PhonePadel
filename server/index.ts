@@ -1,4 +1,5 @@
 import { clientAddress, renderOrigin, renderRequest, loopback, RateLimit, SocketLimits } from './limits.js';
+import { turnEnabled } from './turn.js';
 import { attachDoubles } from './doubles.js';
 import { accountRoutes, connectDatabase, sessionKey, type Store } from './accounts.js';
 import fs from 'node:fs';
@@ -108,6 +109,7 @@ app.get('/api/info', (req: Request, res: Response) => {
     appName: GAME_CONFIG.appName,
     origin,
     publicUrl: publicUrlEnv,
+    turnEnabled: turnEnabled(),
     isHttps,
     lanUrls: lanIps.map((ip) => `http://${ip}:${port}`),
     rooms: roomManager.getRoomCount(),

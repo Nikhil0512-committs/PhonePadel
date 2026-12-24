@@ -769,10 +769,11 @@ export const GAME_CONFIG = {
   webrtc: {
     enabled: true,
     iceServers: [
+      { urls: 'stun:stun.cloudflare.com:3478' },
       { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
     ],
     iceCandidatePoolSize: 4,
+    directAttemptMs: 3000,
     /** Frequent tiny UDP keepalive pings prevent phone Wi-Fi 802.11 power-save spikes (~100 B/s). */
     pingIntervalMs: 400,
     connectTimeoutMs: 6000,

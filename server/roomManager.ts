@@ -22,6 +22,7 @@ interface PlayerRecord {
   hand: Handedness;
   rttMs: number;
   lastSeenAt: number;
+  relayUntil?:number;
 }
 
 interface RoomRecord {
@@ -59,6 +60,27 @@ export class RoomManager {
   constructor(options: RoomManagerOptions = {}) {
     this.now = options.now ?? (() => Date.now());
     this.randomByte = options.randomByte ?? (() => crypto.randomBytes(1)[0] ?? 0);
+  }
+
+  controllerRelaySession(code:unknown,token:unknown) {
+    if(typeof code!=='string'||typeof token!=='string'||!token) return;
+    const room=this.rooms.get(code);
+    if(!room?.screenSocket?.sessionKey) return;
+    for(const p of room.players.values()){
+      if(p.connected && p.socket && p.token===token && (p.relayUntil??0)>this.now())
+        return room.screenSocket.sessionKey;
+    }
+  }
+
+  hasRelayPeer(key:string) {
+    if(!key) return false;
+    for(const room of this.rooms.values()) {
+      if(!room.screenSocket) continue;
+      if(room.guestScreenSocket?.sessionKey===key) return true;
+      if(room.screenSocket.sessionKey===key && (room.guestScreenSocket ||
+         [...room.players.values()].some(p=>p.connected && p.socket))) return true;
+    }
+    return false;
   }
 
   onlineSessions():string[] {
@@ -253,7 +275,11 @@ export class RoomManager {
       case 'rtc_offer':
       case 'rtc_ice': {
         if (message.targetPlayer) {
-          room.players.get(message.targetPlayer)?.socket?.send(message);
+          const player=room.players.get(message.targetPlayer);
+          if(player?.connected && player.socket) {
+            if(message.type==='rtc_offer') player.relayUntil=message.retry ? this.now()+15000 : 0;
+            player.socket.send(message);
+          }
         }
         break;
       }
@@ -400,6 +426,7 @@ export class RoomManager {
         this.socketAttachments.delete(matchedPlayer.socket);
         matchedPlayer.socket.close?.(4001, 'Replaced by rejoined session');
       }
+      matchedPlayer.relayUntil=0;
       matchedPlayer.socket = socket;
       matchedPlayer.connected = true;
       matchedPlayer.lastSeenAt = ts;

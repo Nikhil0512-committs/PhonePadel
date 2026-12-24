@@ -183,6 +183,7 @@ export interface RtcIceCandidatePayload {
 
 export interface RtcOfferMessage {
   type: 'rtc_offer';
+  retry?: boolean;
   targetPlayer?: PlayerSlot;
   playerNumber?: PlayerSlot;
   sdp: string;
@@ -235,6 +236,7 @@ export interface GuestScreenStatusMessage {
 
 export interface PeerRtcOfferMessage {
   type: 'peer_rtc_offer';
+  retry?: boolean;
   sdp: string;
 }
 
@@ -1024,6 +1026,7 @@ export function validateIncomingMessage(
         type: raw.type,
         sdp: raw.sdp,
       };
+      if (msg.type==='rtc_offer' && raw.retry===true) msg.retry=true;
       if (raw.targetPlayer !== undefined) {
         if (!isPlayerSlot(raw.targetPlayer)) return { ok: false, error: 'Invalid targetPlayer' };
         msg.targetPlayer = raw.targetPlayer;
@@ -1147,6 +1150,8 @@ export function validateIncomingMessage(
       if (!isNonEmptyString(raw.sdp, 24000)) {
         return { ok: false, error: `Invalid ${raw.type} sdp` };
       }
+      if(raw.type==='peer_rtc_offer' && raw.retry===true)
+        return {ok:true,value:{type:'peer_rtc_offer',sdp:raw.sdp,retry:true}};
       return { ok: true, value: { type: raw.type, sdp: raw.sdp } };
     }
 

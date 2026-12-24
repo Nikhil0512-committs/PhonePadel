@@ -1,3 +1,4 @@
+import { type PhonePair, addTurnOnRetry, canTryTurn, detectCandidateKind } from './turn.client.js';
 import { GAME_CONFIG } from './config.js';
 import {
   validateIncomingMessage,
@@ -51,33 +52,6 @@ function parseChannelMessage(data: unknown): AnyProtocolMessage | null {
   }
 }
 
-async function detectCandidateKind(pc: RTCPeerConnection): Promise<string> {
-  try {
-    const stats = await pc.getStats();
-    let localId = '';
-    stats.forEach((report) => {
-      if (report.type === 'transport' && report.selectedCandidatePairId) {
-        const pair = stats.get(report.selectedCandidatePairId) as
-          | { localCandidateId?: string }
-          | undefined;
-        if (pair?.localCandidateId) localId = pair.localCandidateId;
-      }
-      if (!localId && report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded') {
-        localId = String(report.localCandidateId ?? '');
-      }
-    });
-    if (localId) {
-      const local = stats.get(localId) as { candidateType?: string } | undefined;
-      if (local?.candidateType === 'host') return 'LAN';
-      if (local?.candidateType === 'prflx') return 'LAN';
-      if (local?.candidateType === 'srflx') return 'STUN';
-      if (local?.candidateType === 'relay') return 'RELAY';
-    }
-  } catch {
-    // getStats is diagnostic only
-  }
-  return 'P2P';
-}
 
 /**
  * Manages direct WebRTC DataChannel connections from the big screen to each connected phone.
@@ -117,7 +91,7 @@ export class ScreenRtcHub {
     const retries = this.retryCounts.get(slot) ?? 0;
     if (retries >= GAME_CONFIG.webrtc.maxReconnectAttempts) return;
     if (session.reconnectTimer !== null) return;
-    const delay = GAME_CONFIG.webrtc.reconnectDelayMs * Math.pow(1.6, retries);
+    const delay = retries===0 && canTryTurn() && session.pc.connectionState!=='disconnected' ? 0 : GAME_CONFIG.webrtc.reconnectDelayMs * Math.pow(1.6, retries);
     session.reconnectTimer = window.setTimeout(() => {
       session.reconnectTimer = null;
       if (this.sessions.get(slot) !== session || this.isOpen(slot)) return;
@@ -134,7 +108,7 @@ export class ScreenRtcHub {
     const pc = new RTCPeerConnection({
       iceServers: GAME_CONFIG.webrtc.iceServers.map((s) => ({ urls: s.urls })),
       bundlePolicy: 'max-bundle',
-      iceCandidatePoolSize: GAME_CONFIG.webrtc.iceCandidatePoolSize,
+      iceCandidatePoolSize: isRetry ? 0 : GAME_CONFIG.webrtc.iceCandidatePoolSize,
     });
 
     // Reliable ordered channel for swings, state, and feedback.
@@ -164,7 +138,7 @@ export class ScreenRtcHub {
         this.cb.onState(slot, 'failed', '');
         this.scheduleReconnect(slot, session);
       }
-    }, GAME_CONFIG.webrtc.connectTimeoutMs);
+    }, !isRetry && canTryTurn() ? GAME_CONFIG.webrtc.directAttemptMs : GAME_CONFIG.webrtc.connectTimeoutMs);
 
     const wireChannel = (ch: RTCDataChannel, isCtrl: boolean) => {
       ch.addEventListener('open', () => {
@@ -181,7 +155,7 @@ export class ScreenRtcHub {
         }
         session.state = 'open';
         this.cb.onState(slot, 'open', session.candidateKind || 'P2P');
-        void detectCandidateKind(pc).then((kind) => {
+        void detectCandidateKind(pc,'STUN').then((kind) => {
           if (this.sessions.get(slot) === session && session.state === 'open') {
             session.candidateKind = kind;
             this.cb.onState(slot, 'open', kind);
@@ -219,6 +193,7 @@ export class ScreenRtcHub {
         if (this.sessions.get(slot) !== session || !isCtrl) return;
         session.state = 'closed';
         this.cb.onState(slot, 'closed', '');
+        this.scheduleReconnect(slot,session);
       });
     };
 
@@ -244,7 +219,7 @@ export class ScreenRtcHub {
         // Automatically recover P2P after a Wi-Fi blip instead of staying stuck on high-ping WS relay!
         this.scheduleReconnect(slot, session);
       } else if (pc.connectionState === 'connected') {
-        if (session.reconnectTimer !== null) {
+        if (this.isOpen(slot) && session.reconnectTimer !== null) {
           window.clearTimeout(session.reconnectTimer);
           session.reconnectTimer = null;
         }
@@ -255,12 +230,18 @@ export class ScreenRtcHub {
     });
 
     try {
+      let relay=false;
+      if(isRetry) {
+        relay=await addTurnOnRetry(pc);
+        if(this.sessions.get(slot)!==session) return;
+      }
       const offer = await pc.createOffer();
       if (this.sessions.get(slot) !== session) return;
       await pc.setLocalDescription(offer);
-      if (offer.sdp) {
+      if (this.sessions.get(slot)===session && offer.sdp) {
         this.cb.sendSignal({
           type: 'rtc_offer',
+          retry:relay||undefined,
           targetPlayer: slot,
           sdp: offer.sdp,
         });
@@ -405,7 +386,7 @@ export class ControllerRtcLink {
     return this.candidateKind;
   }
 
-  async handleOffer(sdp: string): Promise<void> {
+  async handleOffer(sdp: string, pair?:PhonePair): Promise<void> {
     if (!this.isSupported()) return;
     // Trickle ICE may arrive before its offer on the signaling relay.
     const earlyCandidates = this.pc ? [] : this.pendingIce;
@@ -415,7 +396,7 @@ export class ControllerRtcLink {
     const pc = new RTCPeerConnection({
       iceServers: GAME_CONFIG.webrtc.iceServers.map((s) => ({ urls: s.urls })),
       bundlePolicy: 'max-bundle',
-      iceCandidatePoolSize: GAME_CONFIG.webrtc.iceCandidatePoolSize,
+      iceCandidatePoolSize: pair ? 0 : GAME_CONFIG.webrtc.iceCandidatePoolSize,
     });
     this.pc = pc;
     this.setState('connecting', '');
@@ -454,12 +435,16 @@ export class ControllerRtcLink {
     });
 
     try {
+      if(pair) {
+        await addTurnOnRetry(pc,pair);
+        if(this.pc!==pc) return;
+      }
       await pc.setRemoteDescription({ type: 'offer', sdp });
       await this.flushPendingIce(pc);
       const answer = await pc.createAnswer();
       if (this.pc !== pc) return;
       await pc.setLocalDescription(answer);
-      if (answer.sdp) {
+      if (this.pc===pc && answer.sdp) {
         this.cb.sendSignal({ type: 'rtc_answer', sdp: answer.sdp });
       }
     } catch {
@@ -555,7 +540,7 @@ export class ControllerRtcLink {
       this.setState('open', this.candidateKind || 'P2P');
       this.startPingLoop();
       this.sendPing();
-      void detectCandidateKind(pc).then((kind) => {
+      void detectCandidateKind(pc,'STUN').then((kind) => {
         if (this.pc === pc && this.state === 'open') {
           this.candidateKind = kind;
           this.cb.onState('open', kind);

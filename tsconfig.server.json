@@ -17,5 +17,5 @@
     "resolveJsonModule": true
   },
   "include": ["server/**/*.ts", "src/shared/**/*.ts"],
-  "exclude": ["src/shared/wsTransport.ts", "src/shared/rtcPeer.ts", "src/shared/peerLink.ts"]
+  "exclude": ["src/shared/turn.client.ts", "src/shared/wsTransport.ts", "src/shared/rtcPeer.ts", "src/shared/peerLink.ts"]
 }

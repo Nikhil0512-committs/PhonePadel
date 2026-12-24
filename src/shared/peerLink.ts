@@ -1,3 +1,4 @@
+import { addTurnOnRetry, canTryTurn, detectCandidateKind } from './turn.client.js';
 import { GAME_CONFIG } from './config.js';
 import {
   validatePeerDataMessage,
@@ -30,32 +31,6 @@ function parsePeerMessage(data: unknown): PeerDataMessage | null {
   }
 }
 
-async function detectCandidateKind(pc: RTCPeerConnection): Promise<string> {
-  try {
-    const stats = await pc.getStats();
-    let localId = '';
-    stats.forEach((report) => {
-      if (report.type === 'transport' && report.selectedCandidatePairId) {
-        const pair = stats.get(report.selectedCandidatePairId) as
-          | { localCandidateId?: string }
-          | undefined;
-        if (pair?.localCandidateId) localId = pair.localCandidateId;
-      }
-      if (!localId && report.type === 'candidate-pair' && report.nominated && report.state === 'succeeded') {
-        localId = String(report.localCandidateId ?? '');
-      }
-    });
-    if (localId) {
-      const local = stats.get(localId) as { candidateType?: string } | undefined;
-      if (local?.candidateType === 'host' || local?.candidateType === 'prflx') return 'LAN';
-      if (local?.candidateType === 'srflx') return 'P2P';
-      if (local?.candidateType === 'relay') return 'RELAY';
-    }
-  } catch {
-    // diagnostic only
-  }
-  return 'P2P';
-}
 
 export interface ScreenPeerCallbacks {
   sendSignal: (msg: ClientToServerMessage) => void;
@@ -66,7 +41,7 @@ export interface ScreenPeerCallbacks {
 
 /**
  * Direct Screen-to-Screen WebRTC DataChannel link for Online 1v1.
- * Keeps Cloudflare/WS relay completely out of the live gameplay loop once P2P opens,
+ * Keeps the WebSocket relay out of the gameplay loop while WebRTC is open,
  * while seamlessly falling back to `peer_relay` over WebSocket if strict NAT blocks STUN.
  */
 export class ScreenPeerLink {
@@ -95,7 +70,7 @@ export class ScreenPeerLink {
   }
 
   isP2pOpen(): boolean {
-    return Boolean(this.ctrl && this.ctrl.readyState === 'open');
+    return Boolean(this.ctrl?.readyState === 'open' && this.pc && !['failed','disconnected','closed'].includes(this.pc.connectionState));
   }
 
   getState(): RtcLinkState {
@@ -133,7 +108,7 @@ export class ScreenPeerLink {
     if (!isRetry) this.retries = 0;
     this.closePeerOnly();
 
-    const pc = this.createPc();
+    const pc = this.createPc(isRetry);
     this.pc = pc;
     this.setState('connecting', '');
 
@@ -149,14 +124,18 @@ export class ScreenPeerLink {
         this.setState('failed', '');
         this.scheduleReconnect(pc);
       }
-    }, GAME_CONFIG.online.connectTimeoutMs);
+    }, !isRetry && canTryTurn() ? GAME_CONFIG.webrtc.directAttemptMs : GAME_CONFIG.online.connectTimeoutMs);
 
     try {
+      if(isRetry) {
+        await addTurnOnRetry(pc);
+        if(this.pc!==pc) return;
+      }
       const offer = await pc.createOffer();
       if (this.pc !== pc) return;
       await pc.setLocalDescription(offer);
-      if (offer.sdp) {
-        this.cb.sendSignal({ type: 'peer_rtc_offer', sdp: offer.sdp });
+      if (this.pc===pc && offer.sdp) {
+        this.cb.sendSignal({ type: 'peer_rtc_offer', sdp: offer.sdp, retry:isRetry||undefined });
       }
     } catch {
       if (this.pc === pc) {
@@ -166,14 +145,14 @@ export class ScreenPeerLink {
     }
   }
 
-  async handleOffer(sdp: string): Promise<void> {
+  async handleOffer(sdp: string,retry=false): Promise<void> {
     if (this.role !== 'guest' || !this.isSupported()) return;
     // Trickle ICE may arrive before its offer on the signaling relay.
     const earlyCandidates = this.pc ? [] : this.pendingIce;
     this.closePeerOnly();
     this.pendingIce = earlyCandidates;
 
-    const pc = this.createPc();
+    const pc = this.createPc(retry);
     this.pc = pc;
     this.setState('connecting', '');
 
@@ -190,12 +169,16 @@ export class ScreenPeerLink {
     });
 
     try {
+      if(retry) {
+        await addTurnOnRetry(pc);
+        if(this.pc!==pc) return;
+      }
       await pc.setRemoteDescription({ type: 'offer', sdp });
       await this.flushPendingIce(pc);
       const answer = await pc.createAnswer();
       if (this.pc !== pc) return;
       await pc.setLocalDescription(answer);
-      if (answer.sdp) {
+      if (this.pc===pc && answer.sdp) {
         this.cb.sendSignal({ type: 'peer_rtc_answer', sdp: answer.sdp });
       }
     } catch {
@@ -307,11 +290,11 @@ export class ScreenPeerLink {
     }
   }
 
-  private createPc(): RTCPeerConnection {
+  private createPc(retry:boolean): RTCPeerConnection {
     const pc = new RTCPeerConnection({
       iceServers: GAME_CONFIG.webrtc.iceServers.map((s) => ({ urls: s.urls })),
       bundlePolicy: 'max-bundle',
-      iceCandidatePoolSize: GAME_CONFIG.webrtc.iceCandidatePoolSize,
+      iceCandidatePoolSize: retry ? 0 : GAME_CONFIG.webrtc.iceCandidatePoolSize,
     });
 
     pc.addEventListener('icecandidate', (ev) => {
@@ -329,7 +312,7 @@ export class ScreenPeerLink {
           this.scheduleReconnect(pc);
         }
       } else if (pc.connectionState === 'connected') {
-        if (this.reconnectTimer !== null) {
+        if (this.isP2pOpen() && this.reconnectTimer !== null) {
           window.clearTimeout(this.reconnectTimer);
           this.reconnectTimer = null;
         }
@@ -352,6 +335,9 @@ export class ScreenPeerLink {
         window.clearTimeout(this.reconnectTimer);
         this.reconnectTimer = null;
       }
+      // The previous route's RTT must not drive shot compensation on a new one.
+      this.rttEst.reset();
+      this.remoteRttMs=0;
       this.setState('open', this.candidateKind || 'P2P');
       this.startRelayPingLoop();
       void detectCandidateKind(pc).then((kind) => {
@@ -373,7 +359,10 @@ export class ScreenPeerLink {
     ch.addEventListener('close', () => {
       if (this.pc !== pc || !isCtrl) return;
       this.setState('closed', '');
+      this.rttEst.reset();
+      this.remoteRttMs=0;
       this.startRelayPingLoop();
+      this.scheduleReconnect(pc);
     });
   }
 
@@ -418,7 +407,7 @@ export class ScreenPeerLink {
     if (this.role !== 'host') return;
     if (this.retries >= GAME_CONFIG.online.maxReconnectAttempts) return;
     if (this.reconnectTimer !== null) return;
-    const delay = GAME_CONFIG.online.reconnectDelayMs * Math.pow(1.6, this.retries);
+    const delay = this.retries===0 && canTryTurn() && pc.connectionState!=='disconnected' ? 0 : GAME_CONFIG.online.reconnectDelayMs * Math.pow(1.6, this.retries);
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
       if (this.pc !== pc || this.isP2pOpen()) return;

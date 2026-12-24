@@ -292,7 +292,8 @@ class ControllerApp {
   private handleServerMessage(msg: ServerToClientMessage): void {
     switch (msg.type) {
       case 'rtc_offer':
-        void this.rtc.handleOffer(msg.sdp);
+        void this.rtc.handleOffer(msg.sdp,msg.retry && this.joined
+          ? {roomCode:this.roomCode.toUpperCase(),playerToken:this.playerToken} : undefined);
         break;
 
       case 'rtc_ice':
