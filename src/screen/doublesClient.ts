@@ -420,7 +420,7 @@ export class DoublesClient {
       (this.renderTime-start.time)/Math.max(.0001,end.time-start.time))));
     const me=avatars[l.me]!.pos;
     const near=Math.hypot(me.x-ball.x,me.z-ball.z)<1.9;
-    this.scene.update({dt:Math.min(dt,.06),paused:f.paused,ballActive:true,ballPos:ball,ballTrailEnabled:!f.rules.awaitingServe,
+    this.scene.update({dt:Math.min(dt,.06),paused:f.paused,ballActive:true,contact:!!impact,ballPos:ball,ballTrailEnabled:!f.rules.awaitingServe,
       landingPos:f.landing,landingInBounds:!!f.landing && isInBounds(f.landing.x,f.landing.z),
       timingRingState:l.king && l.me%2?'hidden':f.cover!==l.me?'approaching':near?'perfect':'window',timingRingProgress:1,
       serveHighlight:f.rules.awaitingServe?{server:f.rules.server,side:f.right?'right':'left'}:null,

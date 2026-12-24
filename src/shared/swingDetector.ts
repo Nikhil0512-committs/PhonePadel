@@ -315,6 +315,14 @@ const responseTuning={
 export class SwingDetector {
   private response:ResponseMode='balanced';
   private idleNoise=0;
+  private touchSince=Infinity;
+  // The phone enables soft touches only during play. Never interpret
+  // adjustments in the lobby, service setup or calibration as a dink.
+  setSoftTouchEnabled(enabled:boolean) {
+    if(!enabled) this.touchSince=Infinity;
+    else if(this.touchSince===Infinity) this.touchSince=this.lastProcessed?.t ?? -Infinity;
+  }
+
   get noiseFloor(){return this.idleNoise;}
   restoreNoise(value:number) {
     this.idleNoise=Number.isFinite(value)?clamp(value,0,2):0;
@@ -517,6 +525,10 @@ export class SwingDetector {
       const triggered = crossedBoth || crossedAccelOnly;
 
       if (!triggered) {
+        if(t>this.touchSince) {
+          const touch=this.softTouch(p,accelThresh);
+          if(touch) return {processed:p,swing:touch};
+        }
         // Exit preparation smoothly if user stops mid-wind-up
         if (this.phase === SwingPhase.PREPARATION && Number.isFinite(this.stillSinceMs) && t - this.stillSinceMs > 120) {
           this.phase = SwingPhase.IDLE;
@@ -595,17 +607,53 @@ export class SwingDetector {
         }
         this.phase = SwingPhase.STRIKE;
         const swing = this.extractSwingEvent(t, elapsed);
-        this.lastSwing = swing;
-
-        // Immediately enter RECOVERY to reject follow-through and deceleration duplicates
-        this.phase = SwingPhase.RECOVERY;
-        this.quietSince = Infinity;
-        this.cooldownUntilMs = t + mode.cooldown;
+        this.recover(swing,t);
         return { processed: p, swing };
       }
     }
 
     return { processed: p, swing: null };
+  }
+
+  private recover(swing:SwingEvent,t:number) {
+    this.lastSwing=swing;
+    this.phase=SwingPhase.RECOVERY;
+    this.quietSince=Infinity;
+    this.cooldownUntilMs=t+responseTuning[this.response].cooldown;
+  }
+
+  // Look for a small forward push that has already started easing off.
+  // Integrated impulse rejects one-sample spikes, even at a low sensor rate.
+  private softTouch(p:ProcessedMotionSample,threshold:number):SwingEvent|null {
+    const floor=Math.max(1.35,Math.min(2.25,threshold*.26),this.idleNoise*2.6);
+    const tail=this.ring[this.ring.length-2];
+    if(!tail || p.linearPlayer.z>=tail.linearPlayer.z || tail.linearPlayer.z<floor*.32) return null;
+    let end=p, peak=tail, count=0, impulse=0, start=p.t;
+    const earliest=Math.max(p.t-175,this.touchSince,this.cooldownUntilMs);
+    for(let i=this.ring.length-2;i>=0;i--) {
+      const s=this.ring[i]!, v=s.linearPlayer, dt=end.t-s.t;
+      if(s.t<=earliest || dt<=0 || dt>75 || v.z<floor*.32) break;
+      if(v.z<vecMag(v)*.44 || v.y<-.62*v.z || vecMag(s.gyroPlayer)>125) return null;
+      if(v.z>peak.linearPlayer.z) peak=s;
+      if(v.z>=floor*.6) count++;
+      impulse+=(v.z+Math.max(0,end.linearPlayer.z))*.0005*dt;
+      start=s.t;
+      end=s;
+    }
+    const z=peak.linearPlayer.z;
+    if(z<floor || count<2 || p.t-start<48 || impulse<.085 ||
+       p.t-peak.t<18 || p.linearPlayer.z>z*.72) return null;
+    this.forwardStartMs=start;
+    this.peakTimeMs=peak.t;
+    this.peakAccel=vecMag(peak.linearPlayer);
+    this.peakRot=vecMag(peak.gyroPlayer);
+    const shot=this.extractSwingEvent(p.t,p.t-start);
+    // Keep automatic classification so the same gesture becomes a drop
+    // farther back. Preserve the calibrated lateral direction and handedness.
+    shot.power=clamp(.105+impulse*.38+(this.response==='relaxed'?.025:0),.13,.30);
+    shot.lift=clamp(shot.lift,.04,.25);
+    this.recover(shot,p.t);
+    return shot;
   }
 
   /**

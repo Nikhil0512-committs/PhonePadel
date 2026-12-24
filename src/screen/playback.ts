@@ -1,6 +1,47 @@
 import type { Frame } from '../shared/doubles.js';
 import type { Vec3 } from '../shared/types.js';
 
+// Spread the extra travel from a late frame over a few display frames.
+// Never extrapolate or change authoritative physics. At a stable cadence
+// the displayed ball and simulation coincide, with no extra render delay.
+export class BallPresentation {
+  private interval=0;
+  private held=0;
+  private last={x:0,y:0,z:0};
+  private shown={x:0,y:0,z:0};
+  private direction=0;
+  private vertical=0;
+  reset() {
+    this.interval=this.held=this.direction=this.vertical=0;
+  }
+  sample(pos:Vec3,dt:number,contact=false):Vec3 {
+    const dx=pos.x-this.last.x,dy=pos.y-this.last.y,dz=pos.z-this.last.z;
+    const distance=Math.hypot(dx,dy,dz);
+    const cut=contact || !this.interval || dt<=0 || dt>.075 || distance>1.45 ||
+      dz*this.direction<0 || (dy>0 && this.vertical<0);
+    if(cut) {
+      this.held=0;
+      this.interval=dt>0 && dt<=.05 ? dt : 0;
+      this.direction=this.vertical=0;
+    } else {
+      const error=dt-this.interval;
+      // A following short frame repays the deficit right away. Bound both
+      // the visual delay and the world-space offset during a fast smash.
+      this.held=Math.max(0,Math.min(.009,dt*.62,.14*dt/Math.max(.001,distance),
+        this.held*.67+error*.68));
+      this.interval+=Math.min(.006,Math.max(-.006,error))*.16;
+      this.direction=dz;
+      this.vertical=dy;
+    }
+    const fraction=this.held ? this.held/dt : 0;
+    this.shown.x=pos.x-dx*fraction;
+    this.shown.y=pos.y-dy*fraction;
+    this.shown.z=pos.z-dz*fraction;
+    Object.assign(this.last,pos);
+    return this.shown;
+  }
+}
+
 // Times in seconds. Use differences so the two clocks need no shared epoch.
 export class PacketTiming {
   private arrival?: number;

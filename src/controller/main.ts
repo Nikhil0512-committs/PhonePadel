@@ -685,6 +685,9 @@ class ControllerApp {
       }
 
       this.detector.setResponseMode(this.step==='ready' ? this.responseMode : 'balanced');
+      const state=this.gameState;
+      this.detector.setSoftTouchEnabled(this.step==='ready' && this.joined && !this.toolsOpen &&
+        (state?.phase==='wall_rally' || (state?.phase==='match' && state.rallyCount>0)));
       const { processed, swing:raw } = this.detector.processSampleWithDiagnostics(sample);
       const swing=raw && this.responseMode==='balanced' && this.step==='ready' && this.joined &&
         this.gameState?.phase==='match' && this.gameState.rallyCount>0
@@ -1485,7 +1488,7 @@ class ControllerApp {
       </div>
 
       <div class="motion-cheat">
-        <div class="cheat-chip"><span>↗ Soft</span><strong>Dink / Drop</strong></div>
+        <div class="cheat-chip"><span>Short forward push</span><strong>Dink / Drop</strong></div>
         <div class="cheat-chip"><span>→ Level</span><strong>Drive / Volley</strong></div>
         <div class="cheat-chip"><span>⤴ Fast Up</span><strong>Topspin</strong></div>
         <div class="cheat-chip"><span>↑ High Up</span><strong>Lob</strong></div>

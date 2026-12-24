@@ -3374,7 +3374,7 @@ export class PhonePadelScreenApp {
     this.courtScene.trackFrameTime(rawDt,!!this.doubles || this.phase==='match',this.doubles?.inRally??this.ball.active);
     // Doubles follows the server clock, even when local rendering is slower
     // than 20 FPS. Singles can only catch up within the fixed physics budget.
-    const limit=this.doubles ? .15 : this.mode==='online_1v1' || (this.phase==='match' && this.ball.active)
+    const limit=this.doubles ? .15 : this.mode==='online_1v1'
       ? GAME_CONFIG.ball.maxSubsteps*GAME_CONFIG.ball.fixedDt : GAME_CONFIG.ball.maxFrameDt;
     const baseDt = Math.min(limit, Math.max(0, rawDt));
     if(this.doubles) {

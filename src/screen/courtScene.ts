@@ -1,3 +1,4 @@
+import { BallPresentation } from './playback.js';
 import { loadModel } from './loadModel.js';
 import { finishes, defaultGear, type Gear } from '../shared/progression.js';
 import { batchAvatarParts } from './avatarGeometry.js';
@@ -182,6 +183,7 @@ export class CourtScene {
   private readonly trailMatrix=new THREE.Matrix4();
   private readonly trailPoint=new THREE.Vector3();
   private trailPositions: THREE.Vector3[] = [];
+  private readonly presentation=new BallPresentation();
   private trailElapsed=0;
   private lastTrailPoint=new THREE.Vector3();
   private trailColor = new THREE.Color('#ffe938');
@@ -576,6 +578,7 @@ export class CourtScene {
   }
 
   clearTrail(): void {
+    this.presentation.reset();
     this.trailPositions.length=0;
     this.trailElapsed=0;
     this.trail.visible=false;
@@ -587,6 +590,7 @@ export class CourtScene {
   }
 
   triggerSwingAnim(slot: 1|2|3|4, side: SwingSide, shot: ShotType = 'drive', contact?: Vec3): void {
+    if(contact) this.presentation.reset();
     const rig = this.rig(slot);
     const durationMap: Record<ShotType, number> = {
       serve: 0.48,
@@ -833,6 +837,7 @@ export class CourtScene {
   }
 
   spawnBounceRipple(pos: Vec3, colorHex = '#ffe938'): void {
+    this.presentation.reset();
     if(colorHex!=='#ff4f64') colorHex=finishes[this.styles[this.lastStroke].impact]?.color || colorHex;
     for (const r of this.ripples) {
       if (r.life > 0) continue;
@@ -870,6 +875,7 @@ export class CourtScene {
   update(params: {
     dt: number;
     ballPos: Vec3;
+    contact?:boolean;
     ballActive: boolean;
     ballTrailEnabled?: boolean;
     ballTopspin?: number;
@@ -893,7 +899,7 @@ export class CourtScene {
   }): void {
     const {
       dt,
-      ballPos,
+      ballPos: rawBall,
       ballActive,
       ballTrailEnabled = true,
       ballTopspin = 0,
@@ -911,6 +917,8 @@ export class CourtScene {
       p2Speed,
     } = params;
     const fxDt = paused ? 0 : dt;
+    const ballPos=ballActive && ballTrailEnabled && !paused
+      ? this.presentation.sample(rawBall,dt,params.contact) : rawBall;
 
     // Ball & shadow (real spin-driven rotation!)
     this.ballMesh.visible = ballActive;
