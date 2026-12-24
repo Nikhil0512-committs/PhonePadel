@@ -1,4 +1,4 @@
-import { clientAddress, renderOrigin, renderRequest, RateLimit } from './limits.js';
+import { clientIp, clientAddress, renderOrigin, renderRequest, RateLimit } from './limits.js';
 import { TurnIssuer, turnEnabled } from './turn.js';
 import { Friends } from './friends.js';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
@@ -192,7 +192,7 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
         if (!owner) return fail(403,'Connect a second device first.');
         const player=(await db.query('select player id from phonepadel.sessions where token=$1 and expires>now()',[owner])).rows[0];
         if (!player) return fail(401,'Sign in to use the relay.');
-        const grant=await turn.issue(player.id);
+        const grant=await turn.issue(player.id,renderRequest(req.headers) ? clientIp(req) : undefined);
         if (!grant || session()!==owner) { res.status(204).end(); return; }
         res.json(grant);
         return;

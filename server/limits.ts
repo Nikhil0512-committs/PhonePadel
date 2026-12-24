@@ -17,13 +17,18 @@ export function renderRequest(headers:IncomingHttpHeaders) {
   const origin=renderOrigin();
   return !!origin && origin==='https://'+headers.host;
 }
-export function clientAddress(req:{socket:{remoteAddress?:string};headers:IncomingHttpHeaders}) {
+export function clientIp(req:{socket:{remoteAddress?:string};headers:IncomingHttpHeaders}) {
   const peer=req.socket.remoteAddress ?? '';
   const cf=req.headers['cf-connecting-ip'];
   const chain=req.headers['x-forwarded-for'];
   const forwarded=renderRequest(req.headers) && typeof chain==='string' ? chain.split(',').pop()?.trim() : undefined;
   const address=forwarded && isIP(forwarded) ? forwarded :
     loopback(peer) && typeof cf==='string' && isIP(cf) ? cf : peer;
+  return address;
+}
+
+export function clientAddress(req:Parameters<typeof clientIp>[0]) {
+  const address=clientIp(req);
   if(isIP(address)!==6) return address;
   // Group IPv6 privacy addresses under their /64, including compressed IPs.
   const canonical=new URL('http://['+address.split('%')[0]+']/').hostname.slice(1,-1);

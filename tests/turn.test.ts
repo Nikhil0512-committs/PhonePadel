@@ -12,6 +12,7 @@ import {validateIncomingMessage} from '../src/shared/protocol.js';
 const url='turn:turn.cloudflare.com:3478?transport=udp';
 const relay={urls:[url],username:'temporary',credential:'temporary-password'};
 const env=()=>{
+  vi.stubEnv('PHONEPADEL_TURN_PROVIDER',undefined);
   vi.stubEnv('TURN_KEY_ID','f'.repeat(32));
   vi.stubEnv('TURN_KEY_API_TOKEN','test-secret');
 };
@@ -19,6 +20,65 @@ afterEach(()=>{
   configureTurn(false);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+function useTurnix() {
+  vi.stubEnv('PHONEPADEL_TURN_ENABLED','true');
+  vi.stubEnv('PHONEPADEL_TURN_PROVIDER','turnix');
+  vi.stubEnv('TURNIX_API_KEY','mock-turnix-key');
+  vi.stubEnv('TURNIX_GEO_ROUTING',undefined);
+}
+
+const regionUrls=['turn:us-west.turnix.io:3478?transport=udp','turn:us-west.turnix.io:3478?transport=tcp',
+  'turns:us-west.turnix.io:443?transport=udp','turns:us-west.turnix.io:443?transport=tcp'];
+
+it('requires the selected provider and its own key even with Cloudflare configured',async()=>{
+  env();
+  useTurnix();
+  const mock=vi.fn();
+  vi.stubGlobal('fetch',mock);
+  vi.stubEnv('TURNIX_API_KEY',' ');
+  expect(turnEnabled()).toBe(false);
+  vi.stubEnv('PHONEPADEL_TURN_PROVIDER','unknown');
+  expect(await new TurnIssuer().issue('player')).toBeUndefined();
+  expect(mock).not.toHaveBeenCalled();
+});
+
+it('requests Turnix credentials server-side and returns only approved regional relays',async()=>{
+  useTurnix();
+  const mock=vi.fn(async()=>Response.json({
+    expiresAt:new Date(Date.now()+3600_000).toISOString(),
+    iceServers:[{urls:['stun:stun.turnix.io:3478']},{...relay,extra:'discard',urls:[
+      ...regionUrls,url,'turn:us.turnix.io.example.com:3478?transport=udp',
+      'turn:us.turnix.io:53?transport=udp','turn:evil@us.turnix.io:3478?transport=udp']}]
+  }));
+  vi.stubGlobal('fetch',mock);
+  const issuer=new TurnIssuer();
+  expect(await issuer.issue('player','203.0.113.5')).toEqual({iceServers:[{...relay,urls:regionUrls}],ttl:3600});
+  expect(mock).toHaveBeenCalledWith('https://turnix.io/api/v1/credentials/ice',{
+    method:'POST',redirect:'error',signal:expect.any(AbortSignal),
+    headers:{Authorization:'Bearer mock-turnix-key','Content-Type':'application/json'},body:'{"ttl":3600}'
+  });
+  vi.stubEnv('TURNIX_GEO_ROUTING','true');
+  await issuer.issue('other','2001:db8::2');
+  expect(mock).toHaveBeenLastCalledWith(expect.any(String),expect.objectContaining({
+    headers:expect.objectContaining({'X-TURN-CLIENT-IP':'2001:db8::2'})
+  }));
+});
+
+it.each(['expired','error','wrong-provider','echo'])('keeps gameplay on fallback for %s responses',async reason=>{
+  env();
+  useTurnix();
+  const mock=vi.fn(async()=>Response.json({
+    expiresAt:new Date(Date.now()+(reason==='expired'?-1000:3600_000)).toISOString(),
+    iceServers:[{...relay,urls:reason==='wrong-provider'?[url]:regionUrls,
+      credential:reason==='echo'?'mock-turnix-key':'password'}]
+  },{status:reason==='error'?429:200}));
+  vi.stubGlobal('fetch',mock);
+  const issuer=new TurnIssuer();
+  expect(await issuer.issue('a')).toBeUndefined();
+  expect(await issuer.issue('b')).toBeUndefined();
+  expect(mock).toHaveBeenCalledTimes(1);
 });
 
 it('requires explicit opt-in in addition to server secrets',async()=>{

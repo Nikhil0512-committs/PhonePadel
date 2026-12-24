@@ -34,13 +34,23 @@ The Node server serves the TV and controller pages and handles WebSocket connect
 
 The deployment uses the assigned onrender.com hostname for origin checks. Review those checks before adding a custom domain. Active rooms are held in memory and can be interrupted by a restart or redeploy. Account progress is stored in Neon.
 
-## Optional Cloudflare Realtime TURN
+## Optional TURN relay
 
-The default configuration uses free STUN discovery, direct WebRTC and the existing WebSocket fallback. No TURN key is required. Keep PHONEPADEL_TURN_ENABLED unset or false for zero TURN usage. The [Cloudflare pricing page](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) describes a shared TURN and SFU allowance and paid overages. Request limits cannot cap bandwidth.
+Direct WebRTC runs first and the WebSocket fallback stays available. Leave `PHONEPADEL_TURN_ENABLED` unset or false to disable new relay credentials. Request limits do not cap bandwidth. Existing credentials can remain valid until expiry.
 
-If billing has been approved separately, create a [Cloudflare TURN key](https://developers.cloudflare.com/realtime/turn/generate-credentials/) and store TURN_KEY_ID and TURN_KEY_API_TOKEN as private Render service environment variables. The token is the TURN key secret. Never use VITE_ variables or commit secrets. Only setting PHONEPADEL_TURN_ENABLED to true with both secrets configured enables credential issuance. Restart the service after changing the settings.
+For [Turnix](https://turnix.io/docs/api-reference/credentials), set these server environment variables in Render and redeploy.
 
-When enabled, a failed direct connection retries with temporary credentials. The server requires a live signed-in screen and connected peer. A paired phone can request its own credentials only within 15 seconds of the screen's relay offer. Credentials last one hour and the client reuses them for up to 30 minutes in memory. Disabling issuance leaves existing credentials valid until expiry unless revoked at Cloudflare.
+| Name | Value |
+| --- | --- |
+| PHONEPADEL_TURN_ENABLED | true |
+| PHONEPADEL_TURN_PROVIDER | turnix |
+| TURNIX_API_KEY | Private Turnix API key without the Bearer prefix |
+
+Optionally set `TURNIX_GEO_ROUTING=true` to forward the requesting device's IP from Render to Turnix for [regional selection](https://turnix.io/docs/concepts/regions). Otherwise Turnix sees the server's address. Never use a VITE_ prefix or commit a key.
+
+Cloudflare deployments can keep `PHONEPADEL_TURN_PROVIDER` unset or set it to `cloudflare` with `TURN_KEY_ID` and `TURN_KEY_API_TOKEN`. The server never switches providers on failure.
+
+Failed direct connections can retry with one-hour credentials. The server requires a live signed-in screen and connected peer. A paired phone can request credentials only within 15 seconds of the screen's relay offer. The client reuses credentials for up to 30 minutes in memory.
 
 Press N during 1v1 to check the selected route and round-trip time. TURN indicates a relayed candidate at either end. WS indicates the existing WebSocket fallback. Doubles still uses its authoritative WebSocket match server. Its phone links can use TURN.
 
