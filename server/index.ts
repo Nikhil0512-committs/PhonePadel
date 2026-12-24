@@ -147,7 +147,8 @@ if (fs.existsSync(distDir)) {
         res.set('Content-Encoding',encoding);
       }
     }
-    res.type(file);
+    // Express treats any value containing "/" as a literal MIME type on Linux.
+    res.type(path.extname(file));
     res.sendFile(file+suffix,{immutable:true,maxAge:'1y'});
   });
   app.use((_req,res,next) => {
