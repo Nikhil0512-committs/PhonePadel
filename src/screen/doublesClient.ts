@@ -1,3 +1,4 @@
+import { imageUrl } from '../media.js';
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { hideLineup, showLineup } from './lineup.js';
@@ -311,7 +312,7 @@ export class DoublesClient {
           <span class="duo-rally">${rally.label ? rally.label+' · ' : ''}Rally ${f.rules.rallyCount}</span>
           ${rally.meter}
           <section class="duo-energy">${(king?[0,2]:[0,2,1,3]).map(i=>
-            `<img class="duo-face" alt="" src="/portraits/${l.seats[i]!.character}.webp">`+energyBar(i,king?(i===0?'A':'B'):seatLabel(i))).join('')}</section></div>
+            `<img class="duo-face" alt="" crossorigin="anonymous" src="${imageUrl(`/portraits/${l.seats[i]!.character}.webp`)}">`+energyBar(i,king?(i===0?'A':'B'):seatLabel(i))).join('')}</section></div>
         <div class="duo-pause">${king && l.me%2?button('leave','Leave queue'):button('pause','Pause')}</div>`;
       this.energyDisplay.bind(this.root);
       this.energyDisplay.update(f.energy ?? []);
@@ -336,7 +337,7 @@ export class DoublesClient {
       <small>Open a separate screen per player. Sign in separately for XP and rewards.</small>`;
     else {
       const host=l.me===l.host, full=l.seats.every(s=>s?.online && s.ready);
-      const seats=l.seats.map((s,i)=>`<div class="duo-seat ${i===l.me?'mine':''}">${s?`<img class="team-portrait" alt="${s.character}" src="/portraits/${s.character}.webp">`:''}<b>${king?['Court A','Next','Court B','Queue 2'][i]:seatLabel(i)} &nbsp; ${s?.name??'Open'}${king && s?' · ♛ '+l.crowns![i]:''}</b>
+      const seats=l.seats.map((s,i)=>`<div class="duo-seat ${i===l.me?'mine':''}">${s?`<img class="team-portrait" alt="${s.character}" crossorigin="anonymous" src="${imageUrl(`/portraits/${s.character}.webp`)}">`:''}<b>${king?['Court A','Next','Court B','Queue 2'][i]:seatLabel(i)} &nbsp; ${s?.name??'Open'}${king && s?' · ♛ '+l.crowns![i]:''}</b>
         <div>${!s?(f?'Invite a friend':button('seat'+i,'Take seat')): (i===l.me?'You · ':'')+(!s.online?'Reconnecting':i===l.host?'Host':s.ready?'Ready':'Waiting')}</div></div>`);
       const missing=l.seats.some((s,i)=>!(king && i%2) && !s?.online);
       const next=stage ? !l.cleared?'Retry stage':l.stage===2?'Play again':'Next stage'

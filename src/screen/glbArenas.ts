@@ -1,3 +1,4 @@
+import { loadModel } from './loadModel.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -115,7 +116,7 @@ function installScoreboard(model: THREE.Group): ArenaHandle['setScoreboard'] {
  * Padel Glass Cage toggle cleanly.
  */
 export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<ArenaHandle> {
-  const gltf = await loader.loadAsync(GLB_ARENA_URLS[id]);
+  const gltf = await loadModel(loader, GLB_ARENA_URLS[id]);
   const root = new THREE.Group();
   const roof = new THREE.Group();
   root.add(roof);

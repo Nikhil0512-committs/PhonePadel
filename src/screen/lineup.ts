@@ -1,3 +1,4 @@
+import { imageUrl } from '../media.js';
 import { introDurationMs } from '../shared/gameIntro.js';
 import type { CharacterId } from '../shared/types.js';
 
@@ -18,7 +19,7 @@ export function showLineup(left:CharacterId[],right:CharacterId[],ms:number,glas
   banner.style.setProperty('--duration',introDurationMs+'ms');
   const face=(id:CharacterId)=>{
     const img=new Image();
-    img.src=`/portraits/${id}.webp`;
+    img.crossOrigin='anonymous'; img.src=imageUrl(`/portraits/${id}.webp`);
     img.alt=id;
     return img;
   };

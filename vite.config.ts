@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -31,7 +32,11 @@ function controllerRoutePlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({command}) => ({
+  define: {
+    __MODEL_FILES__: command==='build' ? readFileSync('.game-build/models.json','utf8') : '{}',
+    __IMAGE_FILES__: command==='build' ? readFileSync('.game-build/images.json','utf8') : '{}',
+  },
   plugins: [controllerRoutePlugin()],
   resolve: {
     alias: {
@@ -66,4 +71,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

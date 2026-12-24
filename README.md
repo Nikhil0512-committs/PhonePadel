@@ -43,3 +43,11 @@ If billing has been approved separately, create a [Cloudflare TURN key](https://
 When enabled, a failed direct connection retries with temporary credentials. The server requires a live signed-in screen and connected peer. A paired phone can request its own credentials only within 15 seconds of the screen's relay offer. Credentials last one hour and the client reuses them for up to 30 minutes in memory. Disabling issuance leaves existing credentials valid until expiry unless revoked at Cloudflare.
 
 Press N during 1v1 to check the selected route and round-trip time. TURN indicates a relayed candidate at either end. WS indicates the existing WebSocket fallback. Doubles still uses its authoritative WebSocket match server. Its phone links can use TURN.
+
+## Public game assets
+
+Run `npm run build` and then `node scripts/check-media.mjs` to verify the production bundles, Meshopt models and local fallback files. Development uses the originals in `public`. The packer checks each decoded buffer against its source and expects single-buffer GLBs with one tightly packed accessor per view.
+
+For new models or images, build first and copy only `static-site/media/` and `static-site/.nojekyll` into a separate checkout of the `gh-pages` branch. Keep previous filenames for players still running older versions. Push that branch, wait for Pages, then run `node scripts/check-media.mjs --published` before releasing main. No credentials, HTML or application scripts belong on this branch.
+
+The service worker caches only requested fingerprinted files. HTML, account requests, match state and controller traffic stay outside this cache. Model downloads use GitHub Pages with SHA-256 verification, compressed same-origin fallback and the original GLB for clients without a working Meshopt decoder. If changing hosts, update src/media.ts, the server CSP, and both the client build and verification scripts together.

@@ -1,3 +1,4 @@
+import { imageUrl } from '../media.js';
 import { configureTurn } from '../shared/turn.client.js';
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
@@ -390,11 +391,7 @@ export class PhonePadelScreenApp {
       this.movementMode = this.p2MovementMode = savedMove;
     }
     this.cpuCharacter = this.pickRivalCharacter(this.playerCharacter);
-    this.courtScene.setCharacter(1, this.playerCharacter);
-    this.courtScene.setCharacter(2, this.cpuCharacter);
     this.courtScene.setRuleset(this.ruleset);
-    this.courtScene.setTheme(this.theme);
-    this.syncArenaScoreboard();
 
     this.positionAvatarsForServe();
     this.overlayRoot.addEventListener('click', event => {
@@ -439,6 +436,13 @@ export class PhonePadelScreenApp {
 
     const invite = new URLSearchParams(location.search).get('doubles');
     if (!urlJoin && (invite || sessionStorage.getItem('phonepadel.doubles'))) this.openDoubles(invite ?? '');
+    // Invites receive their own lineup and court from the room.
+    if (!this.isOnlineGuest && !this.doubles) {
+      this.courtScene.setCharacter(1, this.playerCharacter);
+      this.courtScene.setCharacter(2, this.cpuCharacter);
+      this.courtScene.setTheme(this.theme);
+    }
+    this.syncArenaScoreboard();
     this.lastFrameMs = performance.now();
     requestAnimationFrame(this.loop);
   }
@@ -4293,7 +4297,7 @@ export class PhonePadelScreenApp {
       : `
         <div class="scoreboard">
           <div class="score-box ${curServer === mySlot ? 'serving' : ''}">
-            <img class="score-face" alt="" src="/portraits/${this.playerCharacter}.webp">
+            <img class="score-face" alt="" crossorigin="anonymous" src="${imageUrl(`/portraits/${this.playerCharacter}.webp`)}">
             <div class="name">${curServer === mySlot ? '<span class="serve-dot"></span>' : ''}YOU${isOnline ? ` (P${mySlot})` : ''}</div>
             <div class="pts">${myScore}</div>
             ${energyBar(mySlot-1)}
@@ -4304,7 +4308,7 @@ export class PhonePadelScreenApp {
             ${rally.meter}
           </div>
           <div class="score-box ${curServer !== mySlot ? 'serving' : ''}">
-            <img class="score-face" alt="" src="/portraits/${this.cpuCharacter}.webp">
+            <img class="score-face" alt="" crossorigin="anonymous" src="${imageUrl(`/portraits/${this.cpuCharacter}.webp`)}">
             <div class="name">${curServer !== mySlot ? '<span class="serve-dot"></span>' : ''}${isOnline ? oppCharName : 'AI'}</div>
             <div class="pts">${oppScore}</div>
             ${energyBar(2-mySlot)}
@@ -4512,7 +4516,7 @@ export class PhonePadelScreenApp {
         .map(
           (c) => `
             <button type="button" class="char-chip ${this.playerCharacter === c.id ? 'selected' : ''}" data-char="${c.id}" ${xp() < unlockXP[c.id] ? 'disabled' : ''} style="--char-color:${c.accentColor}" title="${c.name} — ${passives[c.id]}${xp()<unlockXP[c.id]?' · '+(unlockXP[c.id]-xp())+' XP to unlock':''}">
-              <img class="player-portrait" alt="" width="88" height="76" src="/portraits/${c.id}.webp">
+              <img class="player-portrait" alt="" width="88" height="76" crossorigin="anonymous" src="${imageUrl(`/portraits/${c.id}.webp`)}">
               <span class="name">${c.name}</span><span class="endurance">Energy ${capacity[c.id]}</span>${xp() < unlockXP[c.id] ? `<span class="lock-level">${unlockXP[c.id]-xp()} XP left</span>` : ''}
             </button>`,
         )
@@ -4657,7 +4661,7 @@ export class PhonePadelScreenApp {
                   ${allThemes
                     .map(
                       (th) =>
-                        `<button type="button" class="arena-chip ${this.theme === th ? 'selected' : ''}" data-theme="${th}"><img class="arena-view" loading="lazy" src="/courts/${th}.webp" alt="">${GAME_CONFIG.themes[th].label}</button>`,
+                        `<button type="button" class="arena-chip ${this.theme === th ? 'selected' : ''}" data-theme="${th}"><img class="arena-view" loading="lazy" crossorigin="anonymous" src="${imageUrl(`/courts/${th}.webp`)}" alt="">${GAME_CONFIG.themes[th].label}</button>`,
                     )
                     .join('')}
                 </div>
@@ -4724,7 +4728,7 @@ ${this.mode === 'online_1v1' ? '' : `
             <aside class="panel-card scouting" style="--kit:${myChar.accentColor}">
               <div class="section-label">${myChar.styleTag}</div>
               <h2>${myChar.name}</h2>
-              <div class="model-stage"><img src="/portraits/${myChar.id}.webp" alt=""></div>
+              <div class="model-stage"><img crossorigin="anonymous" src="${imageUrl(`/portraits/${myChar.id}.webp`)}" alt=""></div>
               <strong>⚡ ${myChar.superName}</strong>
               ${Object.entries({Power:myChar.displayStats.pwr,Speed:myChar.displayStats.spd,Spin:myChar.displayStats.spn}).map(([name,value])=>
                 `<div class="skill-stat">${name}<span><i style="width:${value*10}%"></i></span>${value}</div>`).join('')}
@@ -4982,7 +4986,7 @@ ${this.mode === 'online_1v1' ? '' : `
             ${unlockHint(xp())}
             ${isOnline ? `<div class="lobby-pill">${this.bestOf===1?'Rematch series':'Best of '+this.bestOf} · You ${myWins} – ${rivalWins} Rival · ${complete?(myWins>rivalWins?'Series won!':'Series lost'):serveNext?'You serve next':'Rival serves next'}</div>` : ''}
             <div class="xp-line"><span>Level ${level(xp())}</span><div><i style="width:${xp()%100}%"></i></div>${xp()%100} / 100 XP</div>
-            <div class="result-score final-score"><img src="/portraits/${this.playerCharacter}.webp" alt="">${isGuest ? this.rules.p2 : this.rules.p1} – ${isGuest ? this.rules.p1 : this.rules.p2}<img src="/portraits/${this.cpuCharacter}.webp" alt=""></div>
+            <div class="result-score final-score"><img crossorigin="anonymous" src="${imageUrl(`/portraits/${this.playerCharacter}.webp`)}" alt="">${isGuest ? this.rules.p2 : this.rules.p1} – ${isGuest ? this.rules.p1 : this.rules.p2}<img crossorigin="anonymous" src="${imageUrl(`/portraits/${this.cpuCharacter}.webp`)}" alt=""></div>
             <div class="stats-grid">
               <div class="stat-tile"><span>Longest Rally</span><strong>${this.rules.longestRally}${this.rules.longestRally>=GAME_CONFIG.juices.blazingThreshold?' · Blazing':this.rules.longestRally>=GAME_CONFIG.juices.onFireThreshold?' · On fire':''}</strong></div>
               <div class="stat-tile"><span>Fastest Shot</span><strong>${st.fastestShotKmh} km/h</strong></div>

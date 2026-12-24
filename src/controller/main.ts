@@ -1,3 +1,4 @@
+import { imageUrl } from '../media.js';
 import { loadSavedCalibration, saveCalibration } from './calibrationStore.js';
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
@@ -1219,7 +1220,7 @@ class ControllerApp {
       !st?.doubles && isHost && (phase === 'lobby' || phase === 'setup')
         ? `
           <div class="remote-player">
-            <img src="/portraits/${activeChar}.webp" alt="">
+            <img crossorigin="anonymous" src="${imageUrl(`/portraits/${activeChar}.webp`)}" alt="">
             <div><strong>${GAME_CONFIG.characters.find(c=>c.id===activeChar)?.name}</strong>
             <small>${GAME_CONFIG.themes[activeTheme].label} · ${mode==='match'?diff:mode==='online_1v1'?'Online':'Practice'}</small></div>
           </div>
@@ -1236,7 +1237,7 @@ class ControllerApp {
             ${GAME_CONFIG.characters
               .map(
                 (c) =>
-                  `<button type="button" class="btn btn-sm ${activeChar === c.id ? 'selected' : ''}" data-char="${c.id}" ${(st?.xp ?? 0) < unlockXP[c.id] ? 'disabled' : ''} style="padding:4px 2px;font-size:0.78rem"><img class="phone-portrait" src="/portraits/${c.id}.webp" alt="">${c.name}${(st?.xp ?? 0) < unlockXP[c.id] ? '<small>'+(unlockXP[c.id]-(st?.xp??0))+' XP left</small>' : ''}</button>`,
+                  `<button type="button" class="btn btn-sm ${activeChar === c.id ? 'selected' : ''}" data-char="${c.id}" ${(st?.xp ?? 0) < unlockXP[c.id] ? 'disabled' : ''} style="padding:4px 2px;font-size:0.78rem"><img class="phone-portrait" crossorigin="anonymous" src="${imageUrl(`/portraits/${c.id}.webp`)}" alt="">${c.name}${(st?.xp ?? 0) < unlockXP[c.id] ? '<small>'+(unlockXP[c.id]-(st?.xp??0))+' XP left</small>' : ''}</button>`,
               )
               .join('')}
           </div>
@@ -1248,7 +1249,7 @@ class ControllerApp {
             ${(['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline'] as CourtTheme[])
               .map(
                 (th) =>
-                  `<button type="button" class="btn btn-sm ${activeTheme === th ? 'selected' : ''}" data-theme="${th}"><img loading="lazy" src="/courts/${th}.webp" alt="">${GAME_CONFIG.themes[th].label}</button>`,
+                  `<button type="button" class="btn btn-sm ${activeTheme === th ? 'selected' : ''}" data-theme="${th}"><img loading="lazy" crossorigin="anonymous" src="${imageUrl(`/courts/${th}.webp`)}" alt="">${GAME_CONFIG.themes[th].label}</button>`,
               )
               .join('')}
           </div>
@@ -1421,7 +1422,7 @@ class ControllerApp {
       }
 
       ${inPlay && phase==='match' ? `<div class="paddle-status">
-        <img src="/portraits/${activeChar}.webp" alt="">
+        <img crossorigin="anonymous" src="${imageUrl(`/portraits/${activeChar}.webp`)}" alt="">
         <span>${motion?'Motion':'Touch'} · <span id="grip-name">${grip}</span> hand</span>
         <meter aria-label="Energy" min="0" max="100" low="28" high="55" optimum="100" value="${fuel}"></meter>
         <strong id="fuel-label">${fuel}%</strong>

@@ -1,3 +1,4 @@
+import { imageUrl } from '../media.js';
 import { GAME_CONFIG } from '../shared/config.js';
 import { level, unlockXP, available, finishes, defaultGear, type Gear, type Profile, type MatchSetup } from '../shared/progression.js';
 
@@ -211,7 +212,7 @@ export function watchFriends() {
 function rivalCard(r:Rival) {
   const leader=r.weekly_wins===r.weekly_losses?'Tied':r.weekly_wins>r.weekly_losses?'♛ You':'♛ '+r.name;
   return `<article class="rival-card">
-    <div class="rival-top"><img src="/portraits/${r.avatar}.webp" alt=""><div><small>HEAD TO HEAD</small><h2>${r.weekly_losses>r.weekly_wins?'♛ ':''}${r.name}</h2></div>
+    <div class="rival-top"><img crossorigin="anonymous" src="${imageUrl(`/portraits/${r.avatar}.webp`)}" alt=""><div><small>HEAD TO HEAD</small><h2>${r.weekly_losses>r.weekly_wins?'♛ ':''}${r.name}</h2></div>
     <b>${r.wins} – ${r.losses}<small>WINS / LOSSES</small></b></div>
     <div class="rival-bar"><i style="width:${100*r.wins/(r.wins+r.losses)}%"></i></div>
     <div class="lobby-head"><strong>${Math.abs(r.streak)} ${r.streak>0?'win':'loss'} streak</strong>

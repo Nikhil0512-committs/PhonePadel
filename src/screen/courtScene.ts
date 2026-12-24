@@ -1,3 +1,4 @@
+import { loadModel } from './loadModel.js';
 import { finishes, defaultGear, type Gear } from '../shared/progression.js';
 import { batchAvatarParts } from './avatarGeometry.js';
 import * as THREE from 'three';
@@ -657,7 +658,7 @@ export class CourtScene {
     const profile = GAME_CONFIG.characters.find(c => c.id === charId);
     if (!profile || this.loadingCharacters.has(charId)) return;
     this.loadingCharacters.add(charId);
-    this.gltfLoader.load(profile.modelUrl, gltf => {
+    void loadModel(this.gltfLoader, profile.modelUrl).then(gltf => {
       this.loadingCharacters.delete(charId);
       batchAvatarParts(gltf.scene);
       this.glbCache.set(charId,gltf.scene);
@@ -666,7 +667,7 @@ export class CourtScene {
         if (seat > 2 && !this.partners.length) continue;
         if (this.desiredCharacters[seat] === charId) this.applyGlbCharacter(seat,charId,gltf.scene);
       }
-    }, undefined, () => this.loadingCharacters.delete(charId));
+    }).catch(() => this.loadingCharacters.delete(charId));
   }
 
   private applyGlbCharacter(slot: 1|2|3|4, charId: CharacterId, template: THREE.Group): void {

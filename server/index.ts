@@ -56,7 +56,7 @@ app.use((req,res,next)=>{
     res.set('Retry-After','1').status(429).json({error:'Please slow down.'});
     return;
   }
-  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  res.set('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://nikhil0512-committs.github.io/PhonePadel/media/; connect-src 'self' blob: https://nikhil0512-committs.github.io/PhonePadel/media/; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   next();
 });
 app.use((_req,res,next)=>{
@@ -125,6 +125,35 @@ if (fs.existsSync(distDir)) {
     res.sendFile(controllerHtml);
   });
 
+  // Enumerate once at boot. Never compress on a gameplay tick.
+  const files = new Map<string,string>();
+  for (const dir of ['assets','media']) {
+    const folder = path.join(distDir,dir);
+    if (!fs.existsSync(folder)) continue;
+    for (const file of fs.readdirSync(folder)) {
+      files.set('/'+dir+'/'+file,path.join(folder,file));
+    }
+  }
+  app.get(/^\/(?:assets|media)\//, (req,res) => {
+    const file = files.get(req.path);
+    if (!file || /\.(gz|br)$/.test(file)) return res.sendStatus(404);
+    let suffix = '';
+    if (files.has(req.path+'.br') && !req.headers.range) {
+      res.vary('Accept-Encoding');
+      const encoding = req.acceptsEncodings('br','gzip','identity');
+      if (!encoding) return res.sendStatus(406);
+      if (encoding !== 'identity') {
+        suffix = encoding === 'br' ? '.br' : '.gz';
+        res.set('Content-Encoding',encoding);
+      }
+    }
+    res.type(file);
+    res.sendFile(file+suffix,{immutable:true,maxAge:'1y'});
+  });
+  app.use((_req,res,next) => {
+    res.set('Cache-Control','no-cache');
+    next();
+  });
   app.use(express.static(distDir));
 
   app.get('/', (_req: Request, res: Response) => {

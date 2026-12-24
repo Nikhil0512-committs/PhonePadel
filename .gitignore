@@ -7,3 +7,5 @@ dist-server
 .env
 .env.*
 *.dpapi
+.game-build/
+static-site/
