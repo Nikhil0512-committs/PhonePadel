@@ -1667,4 +1667,4 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 }
 
 
-.network-stats{position:fixed;right:14px;bottom:12px;z-index:90;background:#041822ea;color:#b6ffe8;font:600 13px/1.5 monospace;border:1px solid #5edeba70;border-radius:10px;padding:7px 12px;max-width:90vw;cursor:pointer}
+.network-stats{white-space:pre-line;text-align:left;position:fixed;right:14px;bottom:12px;z-index:90;background:#041822ea;color:#b6ffe8;font:600 13px/1.5 monospace;border:1px solid #5edeba70;border-radius:10px;padding:7px 12px;max-width:90vw;cursor:pointer}

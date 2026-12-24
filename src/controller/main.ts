@@ -21,7 +21,7 @@ import {
 } from '../shared/protocol.js';
 import { ControllerRtcLink } from '../shared/rtcPeer.js';
 import {
-  SwingDetector,
+  SwingDetector, type ResponseMode,
   buildDirectionalCalibration,
   computeNeutralCalibration,
   createDefaultCalibration,
@@ -149,6 +149,7 @@ class ControllerApp {
   private touchAim = 0;
   private touchHand?: 'left'|'right';
   private fallbackSeq = 9000;
+  private responseMode:ResponseMode='balanced';
   private sensitivity: SensitivityPreset = 'normal';
   private lastMotionEventAt = 0;
   private lastLiveAccel = 0;
@@ -183,6 +184,12 @@ class ControllerApp {
       this.detector = new SwingDetector(createDefaultCalibration('right'));
     }
 
+    try {
+      const mode=localStorage.getItem('phonepadel.response');
+      if(mode==='relaxed' || mode==='competitive') this.responseMode=mode;
+      const noise=JSON.parse(localStorage.getItem('phonepadel.noise')??'null');
+      if(savedCal && noise?.at===savedCal.calibratedAt) this.detector.restoreNoise(noise.value);
+    } catch { /* Defaults also work without persistent storage. */ }
     let savedSens:SensitivityPreset|null=null;
     try { savedSens=localStorage.getItem(STORAGE_SENS_KEY) as SensitivityPreset|null; } catch { /* optional */ }
     if (savedSens && savedSens in SENSITIVITY_MULT) {
@@ -364,6 +371,11 @@ class ControllerApp {
         void this.requestWakeLock();
       } else if (document.visibilityState === 'hidden') {
         this.swingProfile.save();
+        try {
+          localStorage.setItem('phonepadel.noise',JSON.stringify({
+            at:this.detector.getCalibration().calibratedAt,value:this.detector.noiseFloor
+          }));
+        } catch { /* Optional local tuning. */ }
         this.haptics.stop();
         this.activeMovePointerId = null;
         this.sendMoveDir(0);
@@ -672,21 +684,24 @@ class ControllerApp {
         return;
       }
 
+      this.detector.setResponseMode(this.step==='ready' ? this.responseMode : 'balanced');
       const { processed, swing:raw } = this.detector.processSampleWithDiagnostics(sample);
-      const swing=raw && this.step==='ready' && this.joined &&
+      const swing=raw && this.responseMode==='balanced' && this.step==='ready' && this.joined &&
         this.gameState?.phase==='match' && this.gameState.rallyCount>0
         ? this.swingProfile.apply(raw,this.detector.getCalibration()) : raw;
       // Get the swing onto the wire before debug logging, meters and feedback.
       if (swing && this.step === 'ready' && this.joined && !this.toolsOpen) {
-        this.sendGameMsg(swingEventToMessage({ ...swing, shotHint: 'auto', source: 'sensor' }));
+        const message=swingEventToMessage({ ...swing, shotHint: 'auto', source: 'sensor' });
+        message.sensorHz=this.detector.getDiagnostics().availability.sampleRateHz;
+        this.sendGameMsg(message);
       }
-      const diag = this.detector.getDiagnostics();
-      this.debugView.pushProcessedSample(processed, diag.liveVelocity);
+      if(this.debugView.capturing)
+        this.debugView.pushProcessedSample(processed, this.detector.getDiagnostics().liveVelocity);
       this.maybeStreamTelemetry(sample);
       this.lastMotionEventAt = sample.t;
       this.lastLiveAccel = Math.hypot(processed.linearPlayer.x, processed.linearPlayer.y, processed.linearPlayer.z);
       this.lastLiveRot = Math.hypot(processed.gyroPlayer.x, processed.gyroPlayer.y, processed.gyroPlayer.z);
-      this.updateLiveMotionBar();
+      if(this.toolsOpen || this.step!=='ready') this.updateLiveMotionBar();
 
       if (swing) {
         this.debugView.recordSwingDetected(swing);
@@ -1437,6 +1452,13 @@ class ControllerApp {
       ${this.motionStatus === 'active' ? `<button type="button" id="switch-input" class="btn btn-outline btn-sm">${motion ? 'Use touch controls' : 'Use phone motion'}</button>` : ''}
       ${!motion ? `<button class="btn btn-outline btn-sm" id="mirror-pad">Switch to ${grip==='right'?'left':'right'}-hand layout</button>` : ''}
       ${!inPlay ? ruleButton : ''}
+      <fieldset class="response-picker"><legend>Motion response</legend>
+        ${(['relaxed','balanced','competitive'] as const).map(mode=>
+          `<button class="btn btn-sm ${this.responseMode===mode?'selected':''}" data-response="${mode}" aria-pressed="${this.responseMode===mode}">${mode}</button>`).join('')}
+        <p>${this.responseMode==='relaxed'?'Lighter swings get extra power. Longer recovery helps prevent repeat shots.':
+          this.responseMode==='competitive'?'Fast confirmation and quicker volleys. No power assistance.':
+          'Adapts to your usual swing strength and filters follow-through.'}</p>
+      </fieldset>
       ${this.haptics.panel()}
       <details class="motion-options" ${this.showMotionOptions ? 'open' : ''}>
         <summary>Motion, sensitivity &amp; shot guide</summary>
@@ -1516,6 +1538,16 @@ class ControllerApp {
     bindHoldZone('#move-fwd', -1);
     bindHoldZone('#move-back', 1);
 
+    this.mainCardEl.querySelectorAll<HTMLElement>('[data-response]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const mode=btn.dataset.response;
+        if(mode!=='balanced' && mode!=='competitive' && mode!=='relaxed') return;
+        this.responseMode=mode;
+        this.detector.setResponseMode(mode);
+        try { localStorage.setItem('phonepadel.response',mode); } catch { /* Session only. */ }
+        this.render();
+      });
+    });
     this.mainCardEl.querySelectorAll('[data-sens]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const lvl = (btn as HTMLElement).dataset.sens as SensitivityPreset | undefined;

@@ -131,6 +131,22 @@ it.each(Object.entries(shotPresets))('accepts a live %s when network history is 
   }
 });
 
+it('interpolates phone strike time between same-flight frames without crossing bounces',()=>{
+  const app=game();
+  const now=vi.spyOn(performance,'now').mockReturnValue(1000);
+  try {
+    app.recordRallySnapshot(890);
+    app.ball.pos.z=5.2;
+    app.p1Pos.x=1;
+    app.recordRallySnapshot(910);
+    const at=app.resolveStrikeSnapshot(swing,0);
+    expect(at.ballPos.z).toBeCloseTo(5.1);
+    expect(at.avatarPos.x).toBeCloseTo(.5);
+    app.rallyHistory[0].ballVel.y=-2;
+    expect(app.resolveStrikeSnapshot(swing,0).ballPos.z).toBe(5.2);
+  } finally {now.mockRestore();}
+});
+
 it('keeps late bounce effects without replaying old ball positions',()=>{
   const app=game(2);
   Object.assign(app,{isOnlineGuest:true,lastAppliedEventSeq:1,lastAppliedSnapSeq:0,

@@ -73,6 +73,7 @@ export interface SwingMessage {
   shotHint?: ShotHint;
   superShot?: boolean;
   source?: SwingSource;
+  sensorHz?:number;
   peakAccel?: number;
   peakRot?: number;
   durationMs?: number;
@@ -759,6 +760,7 @@ export function validateIncomingMessage(
         if (!isPlayerSlot(raw.playerNumber)) return { ok: false, error: 'Invalid playerNumber' };
         msg.playerNumber = raw.playerNumber;
       }
+      if(isNumInRange(raw.sensorHz,1,500)) msg.sensorHz=Math.round(raw.sensorHz);
       if (raw.peakAccel !== undefined && isNumInRange(raw.peakAccel, 0, 200)) {
         msg.peakAccel = raw.peakAccel;
       }

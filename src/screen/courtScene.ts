@@ -178,7 +178,9 @@ export class CourtScene {
   private desiredCharacters: Record<1|2|3|4, CharacterId> = { 3:'maya', 4:'ryan', 1: 'jake', 2: 'maya' };
   private particles: Particle[] = [];
   private ripples: Ripple[] = [];
-  private trailMeshes: THREE.Mesh[] = [];
+  private readonly trail: THREE.InstancedMesh<THREE.SphereGeometry,THREE.MeshBasicMaterial>;
+  private readonly trailMatrix=new THREE.Matrix4();
+  private readonly trailPoint=new THREE.Vector3();
   private trailPositions: THREE.Vector3[] = [];
   private trailElapsed=0;
   private lastTrailPoint=new THREE.Vector3();
@@ -256,20 +258,22 @@ export class CourtScene {
 
     // Color-coded glowing ball trail
     const trailGeo = new THREE.SphereGeometry(visualBallRadius * 0.88, 10, 8);
-    for (let i = 0; i < 16; i++) {
-      const m = new THREE.Mesh(
-        trailGeo,
-        new THREE.MeshBasicMaterial({
-          color: '#ffe938',
-          transparent: true,
-          opacity: 0,
-          depthWrite: false,
-        }),
-      );
-      m.visible = false;
-      this.scene.add(m);
-      this.trailMeshes.push(m);
-    }
+    // One draw call for all beads. Opacity is constant per instance.
+    const material=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false});
+    material.color=this.trailColor;
+    const alpha=Float32Array.from({length:15},(_,i)=>.55*(1-(i+1)/16));
+    trailGeo.setAttribute('trailAlpha',new THREE.InstancedBufferAttribute(alpha,1));
+    material.onBeforeCompile=shader=>{
+      shader.vertexShader='attribute float trailAlpha; varying float fadeAlpha;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfadeAlpha=trailAlpha;');
+      shader.fragmentShader='varying float fadeAlpha;\n'+
+        shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.a*=fadeAlpha;');
+    };
+    this.trail=new THREE.InstancedMesh(trailGeo,material,15);
+    this.trail.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.trail.frustumCulled=false;
+    this.trail.visible=false;
+    this.scene.add(this.trail);
 
     // Crisp ball ground shadow
     this.shadowMesh = new THREE.Mesh(
@@ -574,7 +578,7 @@ export class CourtScene {
   clearTrail(): void {
     this.trailPositions.length=0;
     this.trailElapsed=0;
-    for (const m of this.trailMeshes) m.visible = false;
+    this.trail.visible=false;
   }
 
   sweetSpot(pos:Vec3) {
@@ -844,6 +848,7 @@ export class CourtScene {
   }
 
   spawnBurst(pos: Vec3, colorHex: string, count = 10, speed = 3.5): void {
+    count=Math.max(1,Math.round(count*this.burstScales[this.effectLevel]!));
     let spawned = 0;
     for (const p of this.particles) {
       if (p.life > 0) continue;
@@ -938,25 +943,19 @@ export class CourtScene {
         this.trailElapsed+=fxDt;
         while(this.trailElapsed>=interval) {
           this.trailElapsed-=interval;
-          const recycled=this.trailPositions.length===this.trailMeshes.length ? this.trailPositions.pop() : undefined;
+          const recycled=this.trailPositions.length===16 ? this.trailPositions.pop() : undefined;
           this.trailPositions.unshift((recycled ?? new THREE.Vector3()).lerpVectors(
             this.lastTrailPoint,visualPos,1-this.trailElapsed/fxDt));
         }
         this.lastTrailPoint.copy(visualPos);
-        this.trailMeshes.forEach((m, idx) => {
-          const pt = this.trailPositions[idx];
-          if (!pt || idx === 0) {
-            m.visible = false;
-            return;
-          }
-          const fade = 1 - idx / this.trailMeshes.length;
-          m.visible = true;
-          m.position.lerpVectors(pt,this.trailPositions[idx-1]!,this.trailElapsed/interval);
-          m.scale.setScalar(0.28 + fade * 0.62);
-          const mat = m.material as THREE.MeshBasicMaterial;
-          mat.color.copy(this.trailColor);
-          mat.opacity = fade * 0.55;
-        });
+        this.trail.count=this.trailPositions.length-1;
+        this.trail.visible=this.trail.count>0;
+        for(let i=1;i<=this.trail.count;i++){
+          const size=.28+(1-i/16)*.62;
+          this.trailPoint.lerpVectors(this.trailPositions[i]!,this.trailPositions[i-1]!,this.trailElapsed/interval);
+          this.trail.setMatrixAt(i-1,this.trailMatrix.makeScale(size,size,size).setPosition(this.trailPoint));
+        }
+        this.trail.instanceMatrix.needsUpdate=true;
       } else if (!ballTrailEnabled) {
         this.clearTrail();
       }
@@ -1125,7 +1124,7 @@ export class CourtScene {
     // Render the court and ball every frame. Extra shadow passes
     // compete with gameplay for GPU time on high refresh rate displays.
     const shadowNow = performance.now();
-    if (shadowNow - this.lastShadowMs >= (this.renderScale<1?49:32)) {
+    if (shadowNow - this.lastShadowMs >= this.shadowIntervals[this.effectLevel]!) {
       this.renderer.shadowMap.needsUpdate = true;
       this.lastShadowMs = shadowNow;
     }
@@ -1769,7 +1768,14 @@ export class CourtScene {
     }
   }
 
+  private readonly shadowIntervals=[32,49,66,100];
+  private readonly burstScales=[1,.8,.55,.3];
   private renderScale=1;
+  private effectLevel=0;
+  private slowFrames=0;
+  get qualityLabel() {
+    return Math.round(this.renderScale*100)+'% · FX '+['full','high','medium','low'][this.effectLevel];
+  }
   private sampleSeconds=0;
   private sampleFrames=0;
   private smoothWindows=0;
@@ -1787,13 +1793,18 @@ export class CourtScene {
     if(!playing || seconds<=0 || seconds>.25 || document.hidden) return;
     this.sampleFrames++;
     this.sampleSeconds+=seconds;
-    if(this.sampleSeconds<2) return;
+    if(seconds>1/45) this.slowFrames++;
+    if(this.sampleSeconds<1) return;
     const fps=this.sampleFrames/this.sampleSeconds;
-    this.sampleFrames=0;
-    this.sampleSeconds=0;
-    this.smoothWindows=fps>55 ? this.smoothWindows+1 : 0;
-    const next=fps<40 ? Math.max(.7,this.renderScale-.15)
-      : this.smoothWindows>=5 ? Math.min(1,this.renderScale+.15) : this.renderScale;
+    const uneven=this.slowFrames/this.sampleFrames>.1;
+    this.sampleFrames=this.sampleSeconds=this.slowFrames=0;
+    const load=fps<40?3:fps<50?2:fps<56 || uneven?1:0;
+    // Effects get cheaper immediately. Require sustained headroom to restore them.
+    this.smoothWindows=load<this.effectLevel || !load ? this.smoothWindows+1 : 0;
+    if(load>this.effectLevel) this.effectLevel=load;
+    else if(this.smoothWindows>=4 && this.effectLevel) this.effectLevel--;
+    const next=load>=2 ? Math.max(.7,this.renderScale-.1)
+      : !load && this.smoothWindows>=6 ? Math.min(1,this.renderScale+.1) : this.renderScale;
     if(next===this.renderScale) return;
     this.pendingScale=next;
     this.smoothWindows=0;

@@ -698,7 +698,7 @@ export const GAME_CONFIG = {
     /** Hard cap if acceleration keeps climbing before forcing immediate emit (ms). */
     maxPeakWaitMs: 215,
     /** Ignore subsequent swings after emission to suppress follow-through and recovery (ms). */
-    cooldownMs: 320,
+    cooldownMs: 300,
     /** Recovery threshold ratio below start threshold to allow early re-arming for rapid volleys. */
     recoveryAccelRatio: 0.65,
     recoveryGyroRatio: 0.65,

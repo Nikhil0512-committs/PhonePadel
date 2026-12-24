@@ -4,6 +4,14 @@ Play pickleball on a big screen using your phone as a motion or touch controller
 
 Movement defaults to Auto. Select Assisted in the lobby or pause menu to control court depth with the phone or W and S. The screen remembers the choice in local storage.
 
+## Motion response and performance
+
+Open Settings on the paired phone and choose Motion response. Balanced learns from ordinary returns. Relaxed helps lighter swings and requires more recovery time. Competitive shortens confirmation for clear strikes and leaves power unassisted. This preference is saved on the phone independently of movement, grip and sensitivity. Calibration uses the default detector.
+
+Press N on the game screen to see average and worst frame times, the share of frames over 22 ms, resolution scale, effects quality and connection information. After a motion shot the panel shows the phone's estimated sample frequency, peak-to-detection delay and aim confidence. Detection delay excludes transmission and display time. Confidence measures how consistent the sensor readings are, so a high reading does not guarantee the shot landed where intended.
+
+When frame times climb, the game reduces particles and shadow updates first. Resolution changes wait until a break in play. The simulation continues to use 120 Hz physics.
+
 ## Run locally
 
 Use Node.js 24 and npm. Run these commands from the repository root.

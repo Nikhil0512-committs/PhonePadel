@@ -805,3 +805,8 @@ body {
  .playing .touch-grid{grid-row:5/9}
  .playing:has(.touch-grid) .swing-pad{grid-row:1/5}
 }
+
+.response-picker{display:grid;grid-template-columns:1fr 1fr 1.32fr;gap:5px;border:0;padding:0;margin:0;min-width:0}
+.response-picker legend{font-weight:800;padding:0 0 8px}
+.response-picker .btn{min-width:0;padding:10px 2px;text-transform:capitalize;font-size:clamp(11px,3.3vw,14px)}
+.response-picker p{grid-column:1/-1;margin:4px 0 0;color:#bfd9e6;font-size:13px;line-height:1.4}

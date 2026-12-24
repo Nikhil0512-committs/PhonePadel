@@ -305,7 +305,26 @@ export interface SwingDetectorDiagnostics {
  * - Contact-local directional feature extraction (-80 ms .. +25 ms around strike timestamp)
  * - Independent aimX, power, lift, faceYaw, spinIntent, side, and aimConfidence
  */
+export type ResponseMode='relaxed'|'balanced'|'competitive';
+const responseTuning={
+  relaxed:{start:.9,peak:GAME_CONFIG.swingDetection.peakWindowMs,wait:GAME_CONFIG.swingDetection.windupWaitMs,quiet:65,cooldown:340,drop:.72},
+  balanced:{start:1,peak:22,wait:94,quiet:GAME_CONFIG.swingDetection.recoveryHoldMs,cooldown:GAME_CONFIG.swingDetection.cooldownMs,drop:.80},
+  competitive:{start:1,peak:14,wait:80,quiet:38,cooldown:255,drop:.86},
+};
+
 export class SwingDetector {
+  private response:ResponseMode='balanced';
+  private idleNoise=0;
+  get noiseFloor(){return this.idleNoise;}
+  restoreNoise(value:number) {
+    this.idleNoise=Number.isFinite(value)?clamp(value,0,2):0;
+  }
+  setResponseMode(value:ResponseMode) {
+    if(this.response===value) return;
+    this.response=value;
+    this.reset();
+  }
+
   private calibration: CalibrationData;
   private processor: SensorProcessor;
   private ring: ProcessedMotionSample[] = [];
@@ -354,6 +373,7 @@ export class SwingDetector {
 
   setCalibration(calibration: CalibrationData): void {
     this.calibration = calibration;
+    this.idleNoise=0;
     this.processor.applyCalibration(calibration);
     this.reset();
   }
@@ -460,7 +480,12 @@ export class SwingDetector {
     }
     this.prevLinPlayer = { ...lin };
 
-    const accelThresh = cfg.accelStartThreshold * this.sensitivityMultiplier;
+    const mode=responseTuning[this.response];
+    // Learn only at rest. Time weighting keeps 30 and 120 Hz devices comparable.
+    if(this.phase===SwingPhase.IDLE && isStill && dt>0)
+      this.idleNoise+=(accelMag-this.idleNoise)*(1-Math.exp(-dt/1.2));
+    const noiseGuard=clamp((this.idleNoise-.45)*.45,0,.65);
+    const accelThresh = cfg.accelStartThreshold * this.sensitivityMultiplier * mode.start + noiseGuard;
     const rotThresh = cfg.rotStartThreshold * this.sensitivityMultiplier;
     const combinedScore = accelMag / accelThresh + rotMag / rotThresh;
     const forwardIntent = lin.z >= -accelMag * 0.42;
@@ -479,7 +504,7 @@ export class SwingDetector {
         rotMag < rotThresh * cfg.recoveryGyroRatio;
       // Continued motion after the cooldown is still follow-through.
       if (belowRecover) this.quietSince=Math.min(this.quietSince,t);
-      const settled=t-this.quietSince>=cfg.recoveryHoldMs;
+      const settled=t-this.quietSince>=mode.quiet;
       if (!belowRecover) this.quietSince=Infinity;
       if (!settled || t<this.cooldownUntilMs) return { processed:p, swing:null };
       this.phase=SwingPhase.IDLE;
@@ -545,9 +570,11 @@ export class SwingDetector {
       const elapsed = t - this.forwardStartMs;
       const sincePeak = t - this.peakTimeMs;
       const isStrong = this.peakScore >= cfg.strongScoreThreshold || this.peakAccel >= accelThresh * 2.4;
-      const dropping = combinedScore < this.peakScore * 0.72 || isDecelReversal;
-      const readyStrong = isStrong && sincePeak >= cfg.peakWindowMs && dropping;
-      const readyGentle = !isStrong && elapsed >= cfg.windupWaitMs && sincePeak >= cfg.peakWindowMs;
+      const dropping = combinedScore < this.peakScore * mode.drop || isDecelReversal;
+      // Keep the longer confirmation on sparse or ambiguous movements.
+      const confirm=this.forwardSampleCount>=3 ? mode.peak : cfg.peakWindowMs;
+      const readyStrong = isStrong && sincePeak >= confirm && dropping;
+      const readyGentle = !isStrong && elapsed >= mode.wait && sincePeak >= confirm;
 
       if (elapsed >= cfg.maxPeakWaitMs || readyStrong || readyGentle) {
         // Sparse devices may only capture one peak. Require adjacent motion
@@ -559,6 +586,13 @@ export class SwingDetector {
           return { processed: p, swing: null };
         }
 
+        // Reject a quick shake that reverses without a committed forward stroke.
+        if(this.forwardSampleCount>=2 && !this.ring.some(s=>s.t>=this.forwardStartMs &&
+          s.t<=this.peakTimeMs+35 && s.linearPlayer.z>accelThresh*.12) &&
+          this.peakRot<rotThresh && this.liveVelocity.z<=0) {
+          this.phase=SwingPhase.IDLE;
+          return {processed:p,swing:null};
+        }
         this.phase = SwingPhase.STRIKE;
         const swing = this.extractSwingEvent(t, elapsed);
         this.lastSwing = swing;
@@ -566,7 +600,7 @@ export class SwingDetector {
         // Immediately enter RECOVERY to reject follow-through and deceleration duplicates
         this.phase = SwingPhase.RECOVERY;
         this.quietSince = Infinity;
-        this.cooldownUntilMs = t + cfg.cooldownMs;
+        this.cooldownUntilMs = t + mode.cooldown;
         return { processed: p, swing };
       }
     }
@@ -707,19 +741,50 @@ export class SwingDetector {
     const refAccel = Math.max(cfg.minPracticePeakAccel, cal.practicePeakAccel);
     const refRot = Math.max(cfg.minPracticePeakRot, cal.practicePeakRot);
     const refSpeed = Math.max(cfg.minRefStrokeSpeedMps, cal.typicalSpeedMps ?? cfg.minRefStrokeSpeedMps);
-    const normAccel = clamp(this.peakAccel / refAccel, 0, 2.0);
-    const normRot = clamp(this.peakRot / refRot, 0, 2.0);
+    // Integrate a fixed contact window instead of weighting a burst of
+    // closely spaced readings as if each represented a full sensor tick.
+    let impulse=0,rotation=0,span=0;
+    for(let i=1;i<strokeSamples.length;i++){
+      const a=strokeSamples[i-1]!, b=strokeSamples[i]!;
+      const elapsed=b.t-a.t;
+      if(elapsed<=0 || elapsed>85) continue;
+      const from=Math.max(a.t,strikeTime-28), to=Math.min(b.t,strikeTime+14);
+      if(to<=from) continue;
+      const k=((from+to)*.5-a.t)/elapsed;
+      impulse+=(to-from)*((1-k)*vecMag(a.linearPlayer)+k*vecMag(b.linearPlayer));
+      rotation+=(to-from)*((1-k)*vecMag(a.gyroPlayer)+k*vecMag(b.gyroPlayer));
+      span+=to-from;
+    }
+    // Estimate a missed peak between ticks only when both neighbours support
+    // a smooth pulse. Cap correction and discount isolated spikes.
+    const peakIndex=strokeSamples.findIndex(s=>s.t===strikeTime);
+    const left=strokeSamples[peakIndex-1], right=strokeSamples[peakIndex+1];
+    const stablePeak=(peak:number,area:number,field:'linearPlayer'|'gyroPlayer')=>{
+      if(span>=24 && area/span<peak*.65) return .55*peak+.45*(area/span)/.65;
+      if(!left || !right || peak<=0) return peak;
+      const a=strikeTime-left.t, b=right.t-strikeTime;
+      const l=vecMag(left[field])/peak, r=vecMag(right[field])/peak;
+      if(a<=0 || b<=0 || a>45 || b>45 || l<.12 || r<.12 || l>1 || r>1) return peak;
+      const rise=-Math.log(l)/a, fall=-Math.log(r)/b;
+      const curvature=(rise+fall)/(a+b);
+      if(curvature<1e-6) return peak;
+      const slope=rise-a*curvature;
+      return peak*Math.exp(Math.min(.08,slope*slope/(4*curvature)));
+    };
+    const accel=stablePeak(this.peakAccel,impulse,'linearPlayer');
+    const normAccel = clamp(accel / refAccel, 0, 2.0);
+    const normRot = clamp(stablePeak(this.peakRot,rotation,'gyroPlayer') / refRot, 0, 2.0);
     const normSpeed = clamp(velSpeed / refSpeed, 0, 2.0);
     const ratio = normAccel * 0.52 + normRot * 0.22 + normSpeed * 0.26;
     const linearPower = clamp((ratio - cfg.powerCurveFloor) / cfg.powerCurveSpan, 0, 1);
     // A compact forward drive may have almost no wrist rotation. Keep it
     // distinct from a soft drop even when a phone undersamples the peak.
-    const accelerationFloor = Math.max(0, this.peakAccel - 8) * 0.044;
+    const accelerationFloor = Math.max(0, accel - 8) * 0.044;
     // Keep touch shots unchanged. Above a firm drive, compress the sensor
     // peak and reserve the last few percent for a sustained hard swing.
     const strength = Math.max(accelerationFloor, Math.pow(linearPower, cfg.powerCurveExp));
     const sustained = clamp((normSpeed - .5) / .55, 0, 1);
-    const extra = clamp((this.peakAccel/refAccel - 1.85)/.8, 0, 1) * sustained;
+    const extra = clamp((accel/refAccel - 1.85)/.8, 0, 1) * sustained;
     const power = strength <= .68 ? Math.max(.08,strength)
       : Math.min(1, .68 + .24 * (1-Math.exp(-3*(strength-.68))) + .1*extra);
 
@@ -753,7 +818,7 @@ export class SwingDetector {
       time: emitTime,
       strikeTime,
       emitTime,
-      power: Math.round(power * 1000) / 1000,
+      power: Math.round((this.response==='relaxed' ? power+.28*power*(1-power) : power)*1000)/1000,
       side,
       aimX: Math.round(aimX * 1000) / 1000,
       faceAngle: Math.round(aimX * 1000) / 1000,

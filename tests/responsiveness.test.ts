@@ -1,0 +1,61 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {SwingDetector,generateSyntheticSwingTrace} from '../src/shared/swingDetector';
+import {CourtScene} from '../src/screen/courtScene';
+
+afterEach(()=>vi.unstubAllGlobals());
+
+it.each(['relaxed','balanced','competitive'] as const)('keeps %s strokes consistent across sensor rates',mode=>{
+  const powers:number[]=[];
+  for(const platform of ['ios','android'] as const) {
+    for(const stepMs of [8,12,16,20,25,33]){
+      const detector=new SwingDetector();
+      detector.setResponseMode(mode);
+      const options={stepMs,jitterMs:3,platform};
+      const jolt=generateSyntheticSwingTrace('stationary',0,options);
+      Object.assign(jolt[8]!,{ax:17,az:-20,ra:180});
+      expect(detector.replayTrace(jolt)).toHaveLength(0);
+      for(const seed of [1,2,3,4,5,6,7,8]) {
+        const shots=detector.replayTrace(generateSyntheticSwingTrace('straight_drive',0,{...options,seed}));
+        expect(shots).toHaveLength(1);
+        expect(Math.abs(shots[0]!.aimX!)).toBeLessThan(.1);
+        powers.push(shots[0]!.power);
+      }
+    }
+  }
+  const mean=powers.reduce((a,b)=>a+b)/powers.length;
+  const variance=powers.reduce((a,b)=>a+(b-mean)**2,0)/powers.length;
+  expect(Math.sqrt(variance)).toBeLessThan(.012);
+});
+
+it('keeps direction and strike time while varying confirmation and effort assistance',()=>{
+  const trace=generateSyntheticSwingTrace('right_drive',0,{stepMs:8});
+  const [relaxed,balanced,competitive]=(['relaxed','balanced','competitive'] as const).map(mode=>{
+    const detector=new SwingDetector();
+    detector.setResponseMode(mode);
+    const shots=detector.replayTrace(trace);
+    expect(shots).toHaveLength(1);
+    expect(shots[0]!.aimX!).toBeGreaterThan(.7);
+    return shots[0]!;
+  });
+  expect(relaxed!.power).toBeGreaterThan(balanced!.power);
+  expect(balanced!.strikeTime).toBe(competitive!.strikeTime);
+  expect(competitive!.emitTime!).toBeLessThanOrEqual(balanced!.emitTime!);
+  expect(balanced!.emitTime!).toBeLessThanOrEqual(relaxed!.emitTime!);
+});
+
+it('reduces effects under sustained load and waits for a break to resize',()=>{
+  vi.stubGlobal('document',{hidden:false});
+  const scene=Object.assign(Object.create(CourtScene.prototype),{
+    sampleSeconds:0,sampleFrames:0,smoothWindows:0,slowFrames:0,
+    effectLevel:0,renderScale:1,resizeRenderer:vi.fn()
+  });
+  for(let i=0;i<35;i++)scene.trackFrameTime(1/30,true,true);
+  expect(scene.effectLevel).toBe(3);
+  expect(scene.resizeRenderer).not.toHaveBeenCalled();
+  scene.trackFrameTime(1/60,true,false);
+  expect(scene.renderScale).toBeCloseTo(.9);
+  expect(scene.resizeRenderer).toHaveBeenCalledOnce();
+  for(let i=0;i<420;i++)scene.trackFrameTime(1/60,true,false);
+  expect(scene.effectLevel).toBe(0);
+  expect(scene.renderScale).toBeCloseTo(1);
+});

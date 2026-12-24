@@ -53,6 +53,7 @@ export class SensorDebugView {
   private streamCheckbox: HTMLInputElement;
   private toggleBtn: HTMLButtonElement;
 
+  get capturing() { return this.open || this.recording; }
   private open = false;
   private processedHistory: ProcessedMotionSample[] = [];
   private velHistory: Array<{ x: number; y: number; z: number }> = [];

@@ -884,6 +884,12 @@ export class PhonePadelScreenApp {
           const effectiveRtt = this.rtcHub.isOpen(slot)
             ? this.rtcHub.getRttMs(slot)
             : (p?.rttMs ?? 0);
+          if(msg.source==='sensor') {
+            const delay=Math.round((msg.emitTime??0)-(msg.strikeTime??0));
+            this.lastMotionReading='Last swing · '+(msg.sensorHz ? msg.sensorHz+' Hz' : 'motion')+
+              (msg.emitTime && msg.strikeTime && delay>=0 && delay<1000 ? ' · detection '+delay+' ms' : '')+
+              (msg.aimConfidence===undefined ? '' : ' · aim confidence '+Math.round(msg.aimConfidence*100)+'%');
+          } else this.lastMotionReading='';
           const incoming: SwingEvent = {
             seq: msg.seq,
             time: msg.time,
@@ -1138,7 +1144,7 @@ export class PhonePadelScreenApp {
   // A fixed-step flight has one landing and one crossing per target plane.
   // Invalidate on contact, collision or authoritative correction.
   private landingPrediction?: ReturnType<typeof predictFirstLanding>;
-  private crossingPrediction?: {z: number; x: number};
+  private crossingPrediction?: {z: number; x: number | null};
 
   private invalidateFlightPrediction(): void {
     this.landingPrediction = undefined;
@@ -1171,18 +1177,22 @@ export class PhonePadelScreenApp {
 
   private recordRallySnapshot(nowMs: number): void {
     if (!this.ball.active) return;
-    this.rallyHistory.push({
-      tMs: nowMs,
-      ballPos: { ...this.ball.pos },
-      ballVel: { ...this.ball.vel },
-      p1Pos: { ...this.p1Pos },
-      p2Pos: { ...this.p2Pos },
-      rallyId: this.rallyId,
-      ballFlightId: this.ballFlightId,
-    });
-    const cutoff = nowMs - GAME_CONFIG.timing.historyDurationMs;
-    while (this.rallyHistory.length > 0 && (this.rallyHistory[0]?.tMs ?? Infinity) < cutoff) {
-      this.rallyHistory.shift();
+    const cutoff=nowMs-GAME_CONFIG.timing.historyDurationMs;
+    let recycled;
+    while(this.rallyHistory.length && this.rallyHistory[0]!.tMs<cutoff)
+      recycled=this.rallyHistory.shift();
+    if(recycled) {
+      recycled.tMs=nowMs;
+      recycled.rallyId=this.rallyId;
+      recycled.ballFlightId=this.ballFlightId;
+      Object.assign(recycled.ballPos,this.ball.pos);
+      Object.assign(recycled.ballVel,this.ball.vel);
+      Object.assign(recycled.p1Pos,this.p1Pos);
+      Object.assign(recycled.p2Pos,this.p2Pos);
+      this.rallyHistory.push(recycled);
+    } else {
+      this.rallyHistory.push({tMs:nowMs,ballPos:{...this.ball.pos},ballVel:{...this.ball.vel},
+        p1Pos:{...this.p1Pos},p2Pos:{...this.p2Pos},rallyId:this.rallyId,ballFlightId:this.ballFlightId});
     }
   }
 
@@ -1236,9 +1246,21 @@ export class PhonePadelScreenApp {
 
     let best: (typeof this.rallyHistory)[number] | null = null;
     let bestDiff = Infinity;
+    let newer:(typeof this.rallyHistory)[number]|null=null;
     for (let i = this.rallyHistory.length - 1; i >= 0; i--) {
       const snap = this.rallyHistory[i];
       if (!snap || snap.rallyId !== this.rallyId || snap.ballFlightId !== this.ballFlightId) continue;
+      // Reconstruct contact between samples without crossing a bounce or a stall.
+      if(newer && targetScreenMs>=snap.tMs && newer.tMs>snap.tMs &&
+         newer.tMs-snap.tMs<=50 && newer.ballVel.y*snap.ballVel.y>=0 &&
+         newer.ballVel.z*snap.ballVel.z>=0 && newer.ballVel.x*snap.ballVel.x>=0) {
+        const k=(targetScreenMs-snap.tMs)/(newer.tMs-snap.tMs);
+        const mix=(a:Vec3,b:Vec3)=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,z:a.z+(b.z-a.z)*k});
+        const seat=slot===1?'p1Pos':'p2Pos';
+        return {ballPos:mix(snap.ballPos,newer.ballPos),ballVel:mix(snap.ballVel,newer.ballVel),
+          avatarPos:mix(snap[seat],newer[seat]),usedHistory:true};
+      }
+      if(snap.tMs>=targetScreenMs) newer=snap;
       const diff = Math.abs(snap.tMs - targetScreenMs);
       if (diff < bestDiff) {
         bestDiff = diff;
@@ -1424,6 +1446,9 @@ export class PhonePadelScreenApp {
   private statsPanel?:HTMLOutputElement;
   private statsSince=0;
   private statsFrames=0;
+  private slowFrameCount=0;
+  private worstFrameMs=0;
+  private lastMotionReading='';
   private nextEnergyCheck=0;
   private sentEnergy=-1;
 
@@ -1434,6 +1459,7 @@ export class PhonePadelScreenApp {
     this.statsPanel.textContent='Measuring connection…';
     this.statsPanel.onclick=()=>this.toggleNetwork();
     document.body.append(this.statsPanel);
+    this.slowFrameCount=this.worstFrameMs=0;
     this.statsSince=performance.now();
     this.statsFrames=0;
   }
@@ -1441,16 +1467,22 @@ export class PhonePadelScreenApp {
   private updateNetwork(now:number) {
     if(this.statsPanel) {
       this.statsFrames++;
+      const elapsed=now-this.lastFrameMs;
+      if(elapsed>22) this.slowFrameCount++;
+      this.worstFrameMs=Math.max(elapsed,this.worstFrameMs);
       if(now-this.statsSince>=600) {
         const fps=Math.round(1000*this.statsFrames/(now-this.statsSince));
-        this.statsFrames=0;this.statsSince=now;
+        const pacing=((now-this.statsSince)/this.statsFrames).toFixed(1)+' ms avg · '+
+          Math.round(this.worstFrameMs)+' ms worst · '+Math.round(this.slowFrameCount*100/this.statsFrames)+'% over 22 ms';
+        this.slowFrameCount=this.worstFrameMs=this.statsFrames=0;
+        this.statsSince=now;
         const duo=this.doubles?.networkStats;
         const peer=this.getPeerBadgeInfo().text;
         const path=duo || !peer ? `Server ${this.transport.rttMs||'–'} ms` : peer;
         const feed=duo ? ` · buffer ${Math.round(1000*duo.buffer)} ms` :
           this.isOnlineGuest && this.lastSnapshotArrival ? ` · snapshot age ${Math.round(performance.now()-this.lastSnapshotArrival)} ms` : '';
         const jitter=duo?.jitter??(this.isOnlineGuest?this.guestTiming.jitter:undefined);
-        this.statsPanel.textContent=`${fps} FPS · ${path}${jitter===undefined?'':' · jitter '+Math.round(jitter*1000)+' ms'}${feed} · N to close`;
+        this.statsPanel.textContent=`${fps} FPS · ${this.courtScene.qualityLabel}\n${pacing}\n${path}${jitter===undefined?'':' · jitter '+Math.round(jitter*1000)+' ms'}${feed}${this.lastMotionReading?'\n'+this.lastMotionReading:''} · N to close`;
       }
     }
     if(now<this.nextEnergyCheck) return;
@@ -2074,7 +2106,7 @@ export class PhonePadelScreenApp {
   private feedWallBall(): void {
     const wCfg = GAME_CONFIG.wallRally;
     this.ball.pos = { x: (Math.random() - 0.5) * 1.4, y: wCfg.feedHeight, z: wCfg.wallZ + 0.5 };
-    this.prevBallPos = { ...this.ball.pos };
+    Object.assign(this.prevBallPos,this.ball.pos);
     this.ball.vel = {
       x: -this.ball.pos.x * 0.16,
       y: 2.35,
@@ -2760,7 +2792,7 @@ export class PhonePadelScreenApp {
       while (this.accumulator >= fixedDt && steps < GAME_CONFIG.ball.maxSubsteps) {
         this.accumulator -= fixedDt;
         steps += 1;
-        this.prevBallPos = { ...this.ball.pos };
+        Object.assign(this.prevBallPos,this.ball.pos);
         const { events } = stepBallPhysics(this.ball, fixedDt);
         for (const ev of events) {
           if (ev.type === 'ground_bounce') {
@@ -3342,7 +3374,7 @@ export class PhonePadelScreenApp {
     this.courtScene.trackFrameTime(rawDt,!!this.doubles || this.phase==='match',this.doubles?.inRally??this.ball.active);
     // Doubles follows the server clock, even when local rendering is slower
     // than 20 FPS. Singles can only catch up within the fixed physics budget.
-    const limit=this.doubles ? .15 : this.mode==='online_1v1'
+    const limit=this.doubles ? .15 : this.mode==='online_1v1' || (this.phase==='match' && this.ball.active)
       ? GAME_CONFIG.ball.maxSubsteps*GAME_CONFIG.ball.fixedDt : GAME_CONFIG.ball.maxFrameDt;
     const baseDt = Math.min(limit, Math.max(0, rawDt));
     if(this.doubles) {
@@ -3384,7 +3416,7 @@ export class PhonePadelScreenApp {
         while (this.accumulator >= fixedDt && gSteps < GAME_CONFIG.ball.maxSubsteps) {
           this.accumulator -= fixedDt;
           gSteps += 1;
-          this.prevBallPos = { ...this.ball.pos };
+          Object.assign(this.prevBallPos,this.ball.pos);
           const result = stepBallPhysics(this.ball, fixedDt, {
             wallMode: false,
             glassWalls: this.ruleset === 'padel_walls',
@@ -3635,7 +3667,7 @@ export class PhonePadelScreenApp {
     while (this.accumulator >= fixedDt && steps < GAME_CONFIG.ball.maxSubsteps) {
       this.accumulator -= fixedDt;
       steps += 1;
-      this.prevBallPos = { ...this.ball.pos };
+      Object.assign(this.prevBallPos,this.ball.pos);
 
       const { events } = stepBallPhysics(this.ball, fixedDt, {
         wallMode: isWall,
@@ -3823,16 +3855,17 @@ export class PhonePadelScreenApp {
     const predictLateralTarget = (targetZ: number): number => {
       if (Math.abs(this.ball.pos.z - targetZ) < 0.15 ||
           (this.ball.pos.z - targetZ) * this.ball.vel.z > 0) return clampX(this.ball.pos.x);
-      if (this.crossingPrediction?.z === targetZ) return this.crossingPrediction.x;
-      const crossing = predictCrossingAtZ(this.ball, targetZ, {
-        wallMode: isWall,
-        wallZ: GAME_CONFIG.wallRally.wallZ,
-        glassWalls: isPadelGlass,
-      });
-      if (crossing) {
-        this.crossingPrediction = {z:targetZ, x:clampX(crossing.pos.x)};
-        return this.crossingPrediction.x;
+      // Cache misses too. A short ball can otherwise run the full prediction
+      // on every frame until it bounces. Recompute only the cheap fallback.
+      if (this.crossingPrediction?.z !== targetZ) {
+        const crossing = predictCrossingAtZ(this.ball, targetZ, {
+          wallMode: isWall,
+          wallZ: GAME_CONFIG.wallRally.wallZ,
+          glassWalls: isPadelGlass,
+        });
+        this.crossingPrediction = {z:targetZ, x:crossing ? clampX(crossing.pos.x) : null};
       }
+      if(this.crossingPrediction.x!==null) return this.crossingPrediction.x;
       // Fallback when ball bounces short or off glass: extrapolate gently along incoming X velocity.
       const landing = this.nextLanding(isWall);
       const dzRemain = Math.abs(targetZ - landing.pos.z);
@@ -4191,7 +4224,7 @@ export class PhonePadelScreenApp {
     while (this.accumulator >= fixedDt && steps < GAME_CONFIG.ball.maxSubsteps) {
       this.accumulator -= fixedDt;
       steps += 1;
-      this.prevBallPos = { ...this.ball.pos };
+      Object.assign(this.prevBallPos,this.ball.pos);
       const { events } = stepBallPhysics(this.ball, fixedDt);
       for (const ev of events) {
         if (ev.type === 'ground_bounce') {
