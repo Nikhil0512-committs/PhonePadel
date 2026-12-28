@@ -1,4 +1,3 @@
-import { BallPresentation } from './playback.js';
 import { loadModel } from './loadModel.js';
 import { finishes, defaultGear, type Gear } from '../shared/progression.js';
 import { batchAvatarParts } from './avatarGeometry.js';
@@ -183,12 +182,12 @@ export class CourtScene {
   private readonly trailMatrix=new THREE.Matrix4();
   private readonly trailPoint=new THREE.Vector3();
   private trailPositions: THREE.Vector3[] = [];
-  private readonly presentation=new BallPresentation();
   private trailElapsed=0;
   private lastTrailPoint=new THREE.Vector3();
   private trailColor = new THREE.Color('#ffe938');
   private particleGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   private lastShadowMs = -Infinity;
+  private lastSceneryMs = -Infinity;
   private shakeStrength = 0;
   private cameraTargetPos = new THREE.Vector3();
   private cameraTargetLook = new THREE.Vector3();
@@ -578,7 +577,6 @@ export class CourtScene {
   }
 
   clearTrail(): void {
-    this.presentation.reset();
     this.trailPositions.length=0;
     this.trailElapsed=0;
     this.trail.visible=false;
@@ -590,7 +588,6 @@ export class CourtScene {
   }
 
   triggerSwingAnim(slot: 1|2|3|4, side: SwingSide, shot: ShotType = 'drive', contact?: Vec3): void {
-    if(contact) this.presentation.reset();
     const rig = this.rig(slot);
     const durationMap: Record<ShotType, number> = {
       serve: 0.48,
@@ -837,7 +834,6 @@ export class CourtScene {
   }
 
   spawnBounceRipple(pos: Vec3, colorHex = '#ffe938'): void {
-    this.presentation.reset();
     if(colorHex!=='#ff4f64') colorHex=finishes[this.styles[this.lastStroke].impact]?.color || colorHex;
     for (const r of this.ripples) {
       if (r.life > 0) continue;
@@ -875,7 +871,6 @@ export class CourtScene {
   update(params: {
     dt: number;
     ballPos: Vec3;
-    contact?:boolean;
     ballActive: boolean;
     ballTrailEnabled?: boolean;
     ballTopspin?: number;
@@ -899,7 +894,7 @@ export class CourtScene {
   }): void {
     const {
       dt,
-      ballPos: rawBall,
+      ballPos,
       ballActive,
       ballTrailEnabled = true,
       ballTopspin = 0,
@@ -917,8 +912,6 @@ export class CourtScene {
       p2Speed,
     } = params;
     const fxDt = paused ? 0 : dt;
-    const ballPos=ballActive && ballTrailEnabled && !paused
-      ? this.presentation.sample(rawBall,dt,params.contact) : rawBall;
 
     // Ball & shadow (real spin-driven rotation!)
     this.ballMesh.visible = ballActive;
@@ -1041,8 +1034,14 @@ export class CourtScene {
       if (this.crowdCheer > 0) {
         this.crowdCheer = Math.max(0, this.crowdCheer - dt * 0.55);
       }
-      this.activeArena.update(timeSec);
-      this.activeArena.updateCrowd(timeSec, this.crowdCheer);
+      // Background animation uses absolute time. Keep the ball, avatars and
+      // camera at display rate while limiting decorative CPU and GPU work.
+      const sceneryHz=this.effectLevel>=2 ? 20 : 30;
+      if(!ballActive || timeSec*1000-this.lastSceneryMs>=1000/sceneryHz-1) {
+        this.activeArena.update(timeSec);
+        this.activeArena.updateCrowd(timeSec, this.crowdCheer);
+        this.lastSceneryMs=timeSec*1000;
+      }
     }
 
     // Particles

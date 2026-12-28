@@ -435,9 +435,18 @@ export class SwingDetector {
     const cfg = GAME_CONFIG.swingDetection;
     const fCfg = GAME_CONFIG.sensorFusion;
 
-    // Handle backwards clock jumps cleanly (e.g. replays or reconnects)
-    if (this.lastProcessed && (raw.t < this.lastProcessed.t - 1000 || raw.t - this.lastProcessed.t > 350)) {
-      this.reset();
+    // A sensor gap invalidates the partial gesture. Preserve the cooldown
+    // when it interrupts follow-through so the same swing cannot fire twice.
+    if (this.lastProcessed) {
+      const gap = raw.t - this.lastProcessed.t;
+      if (gap < -1000 || gap > GAME_CONFIG.sensorValidation.maxDtSec * 1000) {
+        const until = this.cooldownUntilMs;
+        this.reset();
+        if (gap > 0 && raw.t < until) {
+          this.phase = SwingPhase.RECOVERY;
+          this.cooldownUntilMs = until;
+        }
+      }
     }
 
     const p = this.processor.process(raw);
@@ -586,7 +595,12 @@ export class SwingDetector {
       // Keep the longer confirmation on sparse or ambiguous movements.
       const confirm=this.forwardSampleCount>=3 ? mode.peak : cfg.peakWindowMs;
       const readyStrong = isStrong && sincePeak >= confirm && dropping;
-      const readyGentle = !isStrong && elapsed >= mode.wait && sincePeak >= confirm;
+      // A clean forward pulse with a clear release needs less confirmation
+      // than an ambiguous wind-up. Keep the longer wait for sparse signals.
+      const released=this.forwardSampleCount>=3 && this.liveVelocity.z>.12 &&
+        combinedScore<this.peakScore*.55 && !isBackswing;
+      const wait=released ? Math.min(mode.wait,64) : mode.wait;
+      const readyGentle = !isStrong && elapsed >= wait && sincePeak >= confirm;
 
       if (elapsed >= cfg.maxPeakWaitMs || readyStrong || readyGentle) {
         // Sparse devices may only capture one peak. Require adjacent motion

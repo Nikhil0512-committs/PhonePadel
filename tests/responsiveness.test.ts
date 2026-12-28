@@ -1,3 +1,4 @@
+import {motionTime} from '../src/controller/motionClock';
 import {afterEach,expect,it,vi} from 'vitest';
 import {SwingDetector,generateSyntheticSwingTrace} from '../src/shared/swingDetector';
 import {CourtScene} from '../src/screen/courtScene';
@@ -58,4 +59,22 @@ it('reduces effects under sustained load and waits for a break to resize',()=>{
   for(let i=0;i<420;i++)scene.trackFrameTime(1/60,true,false);
   expect(scene.effectLevel).toBe(0);
   expect(scene.renderScale).toBeCloseTo(1);
+});
+
+it('preserves queued event spacing, normalizes epoch times and discards stale input',()=>{
+  const origin=1700000000000;
+  expect([925,941,957].map(t=>motionTime(t,1000,origin))).toEqual([925,941,957]);
+  expect(motionTime(origin+950,1000,origin)).toBe(950);
+  expect(motionTime(500,1000,origin)).toBeNull();
+  expect(motionTime(0,1000,origin)).toBe(1000);
+});
+
+it('preserves follow-through protection across a sensor interruption',()=>{
+  const detector=new SwingDetector();
+  const trace=generateSyntheticSwingTrace('right_drive',0,{stepMs:16});
+  const strike=trace.find(sample=>detector.processSample(sample));
+  expect(strike).toBeDefined();
+  const recovery=detector.getDiagnostics().phase;
+  expect(detector.processSample({...strike!,t:strike!.t+175})).toBeNull();
+  expect(detector.getDiagnostics().phase).toBe(recovery);
 });

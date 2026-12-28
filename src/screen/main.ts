@@ -10,7 +10,7 @@ import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { previousCpu, previousRival } from './profile.js';
 import type { Encounter } from './commentary.js';
 import { OpponentRead } from './opponent.js';
-import { AvatarTrack, PacketTiming } from './playback.js';
+import { AvatarTrack, PacketTiming, ballAtFrame } from './playback.js';
 import { defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
@@ -3532,17 +3532,9 @@ export class PhonePadelScreenApp {
               z: this.p2Pos.z + 0.28,
             };
 
-    // Physics-to-visual ball interpolation for buttery-smooth 60/120/144 Hz flight!
-    const interpAlpha = Math.max(0, Math.min(1, this.accumulator / GAME_CONFIG.ball.fixedDt));
-    const renderBallPos: Vec3 = showServePreview
-      ? previewPos
-      : this.ball.active
-        ? {
-            x: this.prevBallPos.x + (this.ball.pos.x - this.prevBallPos.x) * interpAlpha,
-            y: this.prevBallPos.y + (this.ball.pos.y - this.prevBallPos.y) * interpAlpha,
-            z: this.prevBallPos.z + (this.ball.pos.z - this.prevBallPos.z) * interpAlpha,
-          }
-        : this.ball.pos;
+    const renderBallPos: Vec3 = showServePreview ? previewPos : this.ball.active
+      ? ballAtFrame(this.prevBallPos,this.ball.pos,this.accumulator/GAME_CONFIG.ball.fixedDt)
+      : this.ball.pos;
 
     if (this.isOnlineGuest && this.ball.active && !showServePreview) {
       // Limit correction speed so bursty packets don't briefly reverse flight.

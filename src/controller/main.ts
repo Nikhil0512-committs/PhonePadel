@@ -4,6 +4,7 @@ import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { Haptics } from './haptics.js';
 import { passives } from '../shared/stamina.js';
+import { motionTime } from './motionClock.js';
 import { SwingProfile } from './swingProfile.js';
 import '../ui/matchDisplay.css';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
@@ -636,6 +637,8 @@ class ControllerApp {
     this.motionListenerBound = true;
 
     window.addEventListener('devicemotion', (ev) => {
+      const captured=motionTime(ev.timeStamp,performance.now(),performance.timeOrigin);
+      if(captured===null) return;
       const accel = ev.acceleration;
       const accelG = ev.accelerationIncludingGravity;
       const rot = ev.rotationRate;
@@ -656,7 +659,7 @@ class ControllerApp {
       // Keep unavailable sensors explicitly flagged so SensorProcessor can run orientation-aware gravity
       // compensation (accelWithG - estimatedCurrentGravity) without subtracting stale neutral gravity.
       const sample: MotionSample = {
-        t: performance.now(),
+        t: captured,
         ax: typeof accel?.x === 'number' ? accel.x : 0,
         ay: typeof accel?.y === 'number' ? accel.y : 0,
         az: typeof accel?.z === 'number' ? accel.z : 0,
@@ -695,6 +698,8 @@ class ControllerApp {
       // Get the swing onto the wire before debug logging, meters and feedback.
       if (swing && this.step === 'ready' && this.joined && !this.toolsOpen) {
         const message=swingEventToMessage({ ...swing, shotHint: 'auto', source: 'sensor' });
+        // Include browser queue delay in the existing contact compensation.
+        message.emitTime=performance.now();
         message.sensorHz=this.detector.getDiagnostics().availability.sampleRateHz;
         this.sendGameMsg(message);
       }

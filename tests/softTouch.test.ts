@@ -3,7 +3,7 @@ import {SwingDetector,generateSyntheticSwingTrace} from '../src/shared/swingDete
 import {createBallState,predictFirstLanding} from '../src/shared/physics';
 import {planShot} from '../src/shared/shotPlanner';
 import {GAME_CONFIG} from '../src/shared/config';
-import {BallPresentation} from '../src/screen/playback';
+import {ballAtFrame} from '../src/screen/playback';
 
 function push(platform:'android'|'ios',stepMs:number,force:number) {
   return generateSyntheticSwingTrace('stationary',0,{platform,stepMs,includeOrientation:true}).map(s=>{
@@ -64,15 +64,14 @@ it('leaves ordinary shots unchanged across sampling rates and backswing styles',
   }
 });
 
-it('smooths irregular presentation intervals without delaying steady motion or contact',()=>{
-  const view=new BallPresentation();
+it('tracks physics without adding a second delay after uneven frames',()=>{
+  const step=1/120;
   let t=0;
-  const advance=(dt:number,contact=false)=>view.sample({x:0,y:1,z:(t+=dt)*10},dt,contact).z;
-  for(let i=0;i<8;i++) expect(advance(.016)).toBeCloseTo(t*10);
-  const z=t*10;
-  const late=advance(.027);
-  expect(late-z).toBeLessThan(.23);
-  expect(advance(.006)).toBeCloseTo(t*10);
-  expect(advance(.031,true)).toBeCloseTo(t*10);
-  expect(view.sample({x:0,y:1,z:-3},.016).z).toBe(-3);
+  const pos=(seconds:number)=>({x:2*seconds,y:1,z:14*seconds});
+  for(const dt of [.016,.016,.027,.006,.035,.008,.017]){
+    t+=dt;
+    const tick=Math.floor(t/step);
+    const frame=ballAtFrame(pos((tick-1)*step),pos(tick*step),t/step-tick);
+    expect(frame.z).toBeCloseTo(pos(t-step).z,9);
+  }
 });
