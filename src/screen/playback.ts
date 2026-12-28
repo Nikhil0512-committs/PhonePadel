@@ -13,6 +13,7 @@ export function ballAtFrame(previous:Vec3,current:Vec3,alpha:number):Vec3 {
 export class PacketTiming {
   private arrival?: number;
   jitter = 0;
+  private clockError=0;
   sample(interval: number, now = performance.now()/1000) {
     const elapsed = this.arrival === undefined ? interval : now-this.arrival;
     this.arrival = now;
@@ -26,8 +27,11 @@ export class PacketTiming {
 
   advance(cursor:number, latest:number, dt:number, cadence:number) {
     const delay = Math.min(.105, Math.max(.032,cadence*1.18)+this.jitter*1.55);
-    const error = latest-cursor-dt-delay;
-    const rate = 1+Math.max(-.18,Math.min(.18,error*6));
+    // Smooth the rate correction over a packet interval. This avoids a new
+    // speed jump on every arrival without leaving a permanent clock offset.
+    const offset = latest-cursor-dt-delay;
+    this.clockError+=(offset-this.clockError)*(1-Math.exp(-dt/Math.max(.02,cadence)));
+    const rate = 1+Math.max(-.18,Math.min(.18,this.clockError*6));
     // Bound backlog relative to the current buffer, including after a slow
     // render frame. Contact events are still consumed in server time order.
     return Math.min(latest, Math.max(latest-delay-.035,cursor+dt*rate));
@@ -84,10 +88,11 @@ export class AvatarTrack {
     if(!this.sample) return;
     this.age+=dt;
     const look=Math.min(.055,this.age);
-    const k=1-Math.exp(-dt/(.025+Math.min(.03,jitter)));
+    const k=1-Math.exp(-dt/(.022+Math.min(.03,jitter)));
+    const depthBlend=localDepth ? 1-Math.exp(-dt/.013) : k;
     const x=this.sample.x+Math.max(-.32,Math.min(.32,this.vx*look));
     const z=this.sample.z+Math.max(-.32,Math.min(.32,localDepth || this.vz*look));
     display.x+=(x-display.x)*k;
-    display.z+=(z-display.z)*k;
+    display.z+=(z-display.z)*depthBlend;
   }
 }

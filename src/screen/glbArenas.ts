@@ -1,5 +1,6 @@
 import { loadModel } from './loadModel.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { courtGrain } from './finish.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GAME_CONFIG } from '../shared/config.js';
@@ -150,7 +151,23 @@ export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<
   const model = gltf.scene;
   model.position.y = -0.015;
   const crowd: Array<{ obj: THREE.Object3D; baseY: number; phase: number }> = [];
+  model.updateMatrixWorld(true);
   model.traverse((obj) => {
+    if(obj instanceof THREE.Mesh && /^Environment_(court|kitchen)_/.test(obj.name) &&
+       obj.material instanceof THREE.MeshStandardMaterial && !obj.material.map) {
+      // Project from court coordinates, also for exports without UVs.
+      const positions=obj.geometry.getAttribute('position');
+      const uv=new Float32Array(positions.count*2);
+      const point=new THREE.Vector3();
+      for(let i=0;i<positions.count;i++){
+        point.fromBufferAttribute(positions,i).applyMatrix4(obj.matrixWorld);
+        uv[2*i]=point.x/6;
+        uv[2*i+1]=point.z/12;
+      }
+      obj.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      obj.material=obj.material.clone();
+      obj.material.map=courtGrain();
+    }
     if ((obj as THREE.Mesh).isMesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;

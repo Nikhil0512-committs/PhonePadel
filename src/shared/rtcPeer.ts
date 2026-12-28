@@ -1,3 +1,4 @@
+import { readPose, type PaddlePose } from './paddlePose.js';
 import { type PhonePair, addTurnOnRetry, canTryTurn, detectCandidateKind } from './turn.client.js';
 import { GAME_CONFIG } from './config.js';
 import {
@@ -25,7 +26,9 @@ interface ScreenRtcPeerSession {
   reconnectTimer: number | null;
 }
 
+
 export interface ScreenRtcCallbacks {
+  onPose?: (slot: PlayerSlot, pose:PaddlePose) => void;
   sendSignal: (msg: ClientToServerMessage) => void;
   onMessage: (slot: PlayerSlot, msg: ServerToClientMessage) => void;
   onState: (slot: PlayerSlot, state: RtcLinkState, candidateKind: string) => void;
@@ -163,7 +166,14 @@ export class ScreenRtcHub {
         });
       });
 
+      let poseSeq=0;
       ch.addEventListener('message', (ev) => {
+        if(this.sessions.get(slot)!==session) return;
+        if(!isCtrl && typeof ev.data==='string' && ev.data.startsWith('w:')) {
+          const pose=readPose(ev.data,poseSeq);
+          if(pose) {poseSeq=pose.seq;this.cb.onPose?.(slot,pose);}
+          return;
+        }
         const msg = parseChannelMessage(ev.data);
         if (!msg) return;
         if (msg.type === 'ping') {
@@ -468,6 +478,13 @@ export class ControllerRtcLink {
     } catch {
       // Ignore stale candidate
     }
+  }
+
+  // Never queue visual hints behind gameplay or relay them through the web server.
+  sendPose(packet:string) {
+    const channel=this.fast;
+    if(!this.isOpen() || channel?.readyState!=='open' || channel.bufferedAmount>0) return;
+    try {channel.send(packet);} catch { /* A closing channel may drop an optional pose. */ }
   }
 
   send(message: ClientToServerMessage): boolean {

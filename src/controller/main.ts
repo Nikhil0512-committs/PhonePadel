@@ -4,6 +4,7 @@ import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { Haptics } from './haptics.js';
 import { passives } from '../shared/stamina.js';
+import { WristTracker } from '../shared/paddlePose.js';
 import { motionTime } from './motionClock.js';
 import { SwingProfile } from './swingProfile.js';
 import '../ui/matchDisplay.css';
@@ -120,6 +121,7 @@ class ControllerApp {
   private orientationListenerBound = false;
   private lastOrientation: { alpha?: number; beta?: number; gamma?: number } = {};
   private wakeLock: WakeLockSentinel | null = null;
+  private wrist=new WristTracker();
   private forceStreamSensors = false;
   private lastTelemetrySentMs = 0;
 
@@ -702,6 +704,11 @@ class ControllerApp {
         message.emitTime=performance.now();
         message.sensorHz=this.detector.getDiagnostics().availability.sampleRateHz;
         this.sendGameMsg(message);
+      }
+      if(this.step==='ready' && this.joined && !this.toolsOpen && this.rtc.isOpen() &&
+          (state?.phase==='match' || state?.phase==='wall_rally' || state?.phase==='tutorial' || state?.phase==='test_lab')) {
+        const packet=this.wrist.sample(processed);
+        if(packet) this.rtc.sendPose(packet);
       }
       if(this.debugView.capturing)
         this.debugView.pushProcessedSample(processed, this.detector.getDiagnostics().liveVelocity);

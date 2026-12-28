@@ -32,7 +32,35 @@ function parsePeerMessage(data: unknown): PeerDataMessage | null {
 }
 
 
+// Probe the end-to-end WebSocket path only when WebRTC is slow.
+// A single lucky sample cannot move a rally to a different route.
+export class RelayComparison {
+  private wins=0;
+  private next=0;
+  private pending=0;
+  private received=-Infinity;
+  ms=0;
+  probe(now:number,direct:number) {
+    if(direct<85 || now<this.next) return;
+    if(this.pending || now-this.received>5000) this.wins=0;
+    this.next=now+1800;
+    this.pending=now;
+    return -now;
+  }
+  reply(stamp:number,now:number,direct:number) {
+    if(!this.pending || stamp!==-this.pending) return;
+    this.ms=Math.round(now-this.pending);
+    this.pending=0;
+    this.received=now;
+    this.wins=this.ms>0 && this.ms+25<direct ? this.wins+1 : 0;
+  }
+  faster(now:number,direct:number) {
+    return this.wins>=3 && now-this.received<3000 && direct>=85 && this.ms+15<direct;
+  }
+}
+
 export interface ScreenPeerCallbacks {
+  relayReady?:()=>boolean;
   sendSignal: (msg: ClientToServerMessage) => void;
   onData: (msg: PeerDataMessage) => void;
   onState: (state: RtcLinkState, candidateKind: string) => void;
@@ -41,7 +69,7 @@ export interface ScreenPeerCallbacks {
 
 /**
  * Direct Screen-to-Screen WebRTC DataChannel link for Online 1v1.
- * Keeps the WebSocket relay out of the gameplay loop while WebRTC is open,
+ * Prefers direct traffic and measures a backup path for slow connections,
  * while seamlessly falling back to `peer_relay` over WebSocket if strict NAT blocks STUN.
  */
 export class ScreenPeerLink {
@@ -54,6 +82,15 @@ export class ScreenPeerLink {
   private candidateKind = '';
   private pendingIce: RtcIceCandidatePayload[] = [];
   private rttEst = new RttEstimator();
+  private relay=new RelayComparison();
+  private preferRelay() {
+    return this.isP2pOpen() && this.relay.faster(performance.now(),this.rttEst.getRttMs()) &&
+      this.cb.relayReady?.()===true;
+  }
+  get fastSnapshots() {
+    return this.isP2pOpen() && this.fast?.readyState==='open' && this.candidateKind!=='TURN' &&
+      !!this.candidateKind && this.getJitterMs()<12 && this.getRttMs()<85;
+  }
   private remoteRttMs = 0;
   private connectTimer: number | null = null;
   private reconnectTimer: number | null = null;
@@ -82,7 +119,7 @@ export class ScreenPeerLink {
   }
 
   getRttMs(): number {
-    return this.rttEst.getRttMs() || this.remoteRttMs;
+    return this.preferRelay() ? this.relay.ms : this.rttEst.getRttMs() || this.remoteRttMs;
   }
 
   getJitterMs(): number {
@@ -92,6 +129,7 @@ export class ScreenPeerLink {
   getBadgeInfo(relayConnected: boolean): { text: string; isP2p: boolean } {
     const rtt = this.getRttMs();
     const jitter = this.getJitterMs();
+    if(this.preferRelay()) return {text:'WS '+rtt+'ms · RTC backup',isP2p:false};
     const jitterTxt = jitter >= 12 ? ` ±${jitter}` : '';
     if (this.isP2pOpen()) {
       const kind = this.candidateKind || 'P2P';
@@ -225,6 +263,13 @@ export class ScreenPeerLink {
     const fastOpen = this.fast?.readyState === 'open';
     const ctrlOpen = this.ctrl?.readyState === 'open';
 
+    // Only sequenced traffic may race the two routes. Keep movement
+    // press/release ordered and retain reliable delivery of impacts.
+    if(allowWsFallback && this.preferRelay() &&
+       (message.type==='host_snap' || message.type==='guest_swing' || message.type==='host_ball_event')) {
+      this.cb.sendSignal({type:'peer_relay',payload:message});
+      if(message.type==='host_snap') return;
+    }
     if (ctrlOpen || (fastOpen && message.type !== 'guest_move')) {
       const payload = JSON.stringify(message);
       try {
@@ -266,6 +311,15 @@ export class ScreenPeerLink {
   }
 
   handleRelayedMessage(msg: PeerDataMessage): void {
+    // A probe must return over the same transport, even with a healthy RTC link.
+    if(msg.type==='peer_ping' && msg.sentAt<0) {
+      this.cb.sendSignal({type:'peer_relay',payload:{type:'peer_pong',sentAt:msg.sentAt,receivedAt:Date.now()}});
+      return;
+    }
+    if(msg.type==='peer_pong' && msg.sentAt<0) {
+      this.relay.reply(msg.sentAt,performance.now(),this.rttEst.getRttMs());
+      return;
+    }
     if (this.handleInternalPing(msg)) return;
     this.cb.onData(msg);
   }
@@ -387,6 +441,10 @@ export class ScreenPeerLink {
   }
 
   private sendPing(): void {
+    if(this.isP2pOpen() && this.cb.relayReady?.()) {
+      const probe=this.relay.probe(performance.now(),this.rttEst.getRttMs());
+      if(probe!==undefined) this.cb.sendSignal({type:'peer_relay',payload:{type:'peer_ping',sentAt:probe}});
+    }
     const sentAt = Date.now();
     this.rttEst.markSent(sentAt, performance.now());
     const current = this.rttEst.getRttMs();
@@ -442,6 +500,7 @@ export class ScreenPeerLink {
   }
 
   private setState(next: RtcLinkState, kind: string): void {
+    if(next!=='open' || this.state!=='open') this.relay=new RelayComparison();
     this.state = next;
     this.candidateKind = kind;
     this.cb.onState(next, kind);

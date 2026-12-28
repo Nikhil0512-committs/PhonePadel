@@ -171,6 +171,7 @@ export interface ProcessedMotionSample {
   linearPlayer: SensorVector;
   gravityPlayer: SensorVector;
   gyroPlayer: SensorVector;
+  wrist?: SensorVector;
   orientationQuat: Quat;
   screenAngleDeg: number;
   raw: MotionSample;

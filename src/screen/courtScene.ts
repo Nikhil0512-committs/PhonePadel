@@ -1,3 +1,5 @@
+import { shadowFalloff, graphicsPicker, quality, type Quality } from './finish.js';
+import { PaddlePreview, type PaddlePose } from '../shared/paddlePose.js';
 import { loadModel } from './loadModel.js';
 import { finishes, defaultGear, type Gear } from '../shared/progression.js';
 import { batchAvatarParts } from './avatarGeometry.js';
@@ -42,7 +44,10 @@ interface ArticulatedRigData {
   paddleBaseRot: THREE.Euler;
 }
 
+
+
 interface AvatarRig {
+  preview?: PaddlePreview;
   root: THREE.Group;
   upperPivot: THREE.Group;
   body: THREE.Object3D;
@@ -137,6 +142,21 @@ function createPickleballTexture(): THREE.CanvasTexture {
 export type TimingRingState = 'hidden' | 'approaching' | 'window' | 'perfect';
 
 export class CourtScene {
+  private quality:Quality=(()=>{
+    try {return quality(localStorage.getItem('phonepadel.graphics'));} catch {return 'Auto';}
+  })();
+  get graphicsPicker() {return graphicsPicker(this.quality);}
+  chooseGraphics(value:string) {
+    this.quality=quality(value);
+    try {localStorage.setItem('phonepadel.graphics',this.quality);} catch { /* session only */ }
+    this.pendingScale=undefined;
+    this.smoothWindows=this.sampleSeconds=this.sampleFrames=this.slowFrames=0;
+    this.renderScale=1;
+    this.effectLevel=this.minimumLoad;
+    this.resizeRenderer();
+  }
+  private get minimumLoad() {return this.quality==='Performance'?2:this.quality==='Balanced'?1:0;}
+
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
@@ -199,6 +219,7 @@ export class CourtScene {
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.effectLevel=this.minimumLoad;
     this.resizeRenderer();
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
@@ -276,10 +297,11 @@ export class CourtScene {
     this.trail.visible=false;
     this.scene.add(this.trail);
 
-    // Crisp ball ground shadow
+    // Soft contact shadow
     this.shadowMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(visualBallRadius * 1.9, 20),
+      new THREE.PlaneGeometry(visualBallRadius * 4.6,visualBallRadius * 4.6),
       new THREE.MeshBasicMaterial({
+        map:shadowFalloff(),
         color: '#062030',
         transparent: true,
         opacity: 0.42,
@@ -585,6 +607,11 @@ export class CourtScene {
   sweetSpot(pos:Vec3) {
     this.spawnBurst(pos,'#ffe37e',12,2.8);
     this.spawnBurst(pos,'#fffbe8',6,1.6);
+  }
+
+  previewPaddle(slot:1|2|3|4,pose:PaddlePose) {
+    const rig=this.rig(slot);
+    (rig.preview??=new PaddlePreview()).receive(pose,performance.now());
   }
 
   triggerSwingAnim(slot: 1|2|3|4, side: SwingSide, shot: ShotType = 'drive', contact?: Vec3): void {
@@ -912,6 +939,18 @@ export class CourtScene {
       p2Speed,
     } = params;
     const fxDt = paused ? 0 : dt;
+    if(this.netTime>0) {
+      this.netTime=Math.max(0,this.netTime-fxDt);
+      const elapsed=.42-this.netTime;
+      const wave=Math.sin(elapsed*41)*this.netTime*this.netTime*this.netDirection;
+      const mesh=this.netWeb;
+      for(let i=0;i<mesh.count;i++){
+        const y=mesh.getY(i);
+        const dist=mesh.getX(i)-this.netX;
+        mesh.setZ(i,wave*Math.sin(Math.PI*(y-.04)/(getNetHeightAt(mesh.getX(i))-.04))*Math.exp(-2*dist*dist));
+      }
+      mesh.needsUpdate=true;
+    }
 
     // Ball & shadow (real spin-driven rotation!)
     this.ballMesh.visible = ballActive;
@@ -949,10 +988,12 @@ export class CourtScene {
             this.lastTrailPoint,visualPos,1-this.trailElapsed/fxDt));
         }
         this.lastTrailPoint.copy(visualPos);
-        this.trail.count=this.trailPositions.length-1;
+        const speed=this.trailPositions.length>1 ? this.trailPositions[0]!.distanceTo(this.trailPositions[1]!)/interval : 0;
+        const trailWeight=.54+.46*Math.min(1,speed/14);
+        this.trail.count=Math.min(this.trailPositions.length-1,Math.round(3+Math.min(12,speed*.8)));
         this.trail.visible=this.trail.count>0;
         for(let i=1;i<=this.trail.count;i++){
-          const size=.28+(1-i/16)*.62;
+          const size=(.28+(1-i/16)*.62)*trailWeight;
           this.trailPoint.lerpVectors(this.trailPositions[i]!,this.trailPositions[i-1]!,this.trailElapsed/interval);
           this.trail.setMatrixAt(i-1,this.trailMatrix.makeScale(size,size,size).setPosition(this.trailPoint));
         }
@@ -1088,7 +1129,9 @@ export class CourtScene {
             }
           : { pos: GAME_CONFIG.camera.singlesPos, look: GAME_CONFIG.camera.singlesLookAt };
     const shiftX = tutorialView ? 0 : params.focusX * GAME_CONFIG.camera.followXFactor;
-    this.cameraTargetPos.set(camCfg.pos.x + shiftX, camCfg.pos.y, camCfg.pos.z);
+    // Give the near baseline enough room for the serving arm and feet.
+    const clearance=!tutorialView && this.mode==='match' && !params.partners ? .8 : 0;
+    this.cameraTargetPos.set(camCfg.pos.x+shiftX,camCfg.pos.y,camCfg.pos.z+Math.sign(camCfg.pos.z)*clearance);
 
     const alpha = 1 - Math.exp(-GAME_CONFIG.camera.followLerp * dt);
     // Cut directly to the other baseline on a seat change. Panning through
@@ -1197,6 +1240,7 @@ export class CourtScene {
     // Ease out the final recovery step without changing collision positions.
     const prior=rig.stepSpeed ?? 0;
     speed=rig.stepSpeed=prior+(Math.min(8,speed)-prior)*(1-Math.exp(-dt*(speed>prior?24:10)));
+    rig.preview?.advance(dt,performance.now(),!!rig.contact || rig.swingTimer>0 || dt<=0);
     const contact=rig.contact;
     if(contact) {
       const side=(contact.x-pos.x)*rig.facingZ;
@@ -1386,6 +1430,12 @@ export class CourtScene {
     targetUpperRx+=load*.22;
     upperDropY-=load*.085;
     rig.root.position.set(pos.x, targetJumpY, pos.z);
+    if(rig.preview && !rig.swingTimer && !contact) {
+      const {tilt,sweep,push}=rig.preview;
+      targetArmRx-=.34*push+.25*tilt;
+      targetArmRy+=.48*sweep;
+      targetArmRz+=.17*tilt;
+    }
     const blend = contact ? 1 : rig.swingTimer > 0 ? Math.min(1, dt * 24) : Math.min(1, dt * 11);
     const lerpAngle = (cur: number, dst: number) => cur + (dst - cur) * blend;
 
@@ -1416,6 +1466,9 @@ export class CourtScene {
     }
   }
 
+  private readonly jointRotation=new THREE.Quaternion();
+  private readonly jointAngles=new THREE.Euler(0,0,0,'YXZ');
+
   private updateArticulatedAvatar(
     rig: AvatarRig,
     art: ArticulatedRigData,
@@ -1425,9 +1478,7 @@ export class CourtScene {
     dt: number,
     lookTarget: Vec3 | null,
   ): void {
-    const X = new THREE.Vector3(1, 0, 0);
-    const Y = new THREE.Vector3(0, 1, 0);
-    const Z = new THREE.Vector3(0, 0, 1);
+    const rotation=this.jointRotation;
     const setJoint = (name: string, rx = 0, ry = 0, rz = 0) => {
       const j = art.joints[name];
       const base = art.rest[name];
@@ -1435,9 +1486,7 @@ export class CourtScene {
       if(name==='Spine') { rx+=.19*load; rz-=reach*.23; }
       if(name===domSh) rz+=reach*.3;
       j.quaternion.copy(base);
-      if (ry) j.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Y, ry));
-      if (rx) j.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(X, rx));
-      if (rz) j.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z, rz));
+      if(rx || ry || rz) j.quaternion.multiply(rotation.setFromEuler(this.jointAngles.set(rx,ry,rz,'YXZ')));
     };
 
     const reach=rig.reach ?? 0;
@@ -1466,8 +1515,9 @@ export class CourtScene {
     setJoint('Hip_R', -stride-.2*load, 0, .32*Math.min(0,reach));
     setJoint('Knee_R', Math.max(0, stride) * 0.65+.38*load, 0, 0);
     setJoint('Spine', isMoving ? 0.1 : 0.05 + idleBob, 0, leanZ);
-    setJoint(domSh, -0.35 + idleBob * 0.4, 0, handSign * 0.12);
-    setJoint(domEl, -0.78, 0, 0);
+    const tilt=rig.preview?.tilt??0, lateral=rig.preview?.sweep??0, push=rig.preview?.push??0;
+    setJoint(domSh, -.35+idleBob*.4-.34*push-.16*tilt, lateral*.22, handSign*.12+lateral*.39);
+    setJoint(domEl, -.78-.28*tilt+.16*push, lateral*.26, handSign*tilt*.2);
     setJoint(offSh, -0.28 - stride * 0.35, 0, -handSign * 0.12);
     setJoint(offEl, -0.45, 0, 0);
 
@@ -1532,17 +1582,28 @@ export class CourtScene {
     rig.root.position.set(pos.x, jumpY, pos.z);
   }
 
+  private netWeb!:THREE.BufferAttribute;
+  private netTime=0;
+  private netX=0;
+  private netDirection=1;
+  flexNet(x:number,velocityZ:number) {
+    if(!this.netGroup.visible) return;
+    this.netTime=.42;
+    this.netX=x;
+    this.netDirection=Math.sign(velocityZ)||1;
+  }
+
   private buildNet(): THREE.Group {
     const group = new THREE.Group();
     const halfSpan = GAME_CONFIG.court.halfWidth + 0.35;
     const segs = 24;
-    const netGeo = new THREE.PlaneGeometry(halfSpan * 2, 1, segs, 1);
-    const posAttr = netGeo.attributes.position as THREE.BufferAttribute;
+    const netGeo = new THREE.PlaneGeometry(halfSpan * 2, 1, segs, 5);
+    const posAttr = this.netWeb = netGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < posAttr.count; i++) {
       const x = posAttr.getX(i);
       const yNorm = posAttr.getY(i);
       const netH = getNetHeightAt(x);
-      posAttr.setY(i, yNorm > 0 ? netH : 0.04);
+      posAttr.setY(i, .04+(netH-.04)*(yNorm+.5));
     }
     netGeo.computeVertexNormals();
 
@@ -1806,13 +1867,17 @@ export class CourtScene {
     const uneven=this.slowFrames/this.sampleFrames>.1;
     this.sampleFrames=this.sampleSeconds=this.slowFrames=0;
     const load=fps<40?3:fps<50?2:fps<56 || uneven?1:0;
+    const target=Math.max(this.minimumLoad,load);
     // Effects get cheaper immediately. Require sustained headroom to restore them.
     this.smoothWindows=load<this.effectLevel || !load ? this.smoothWindows+1 : 0;
-    if(load>this.effectLevel) this.effectLevel=load;
-    else if(this.smoothWindows>=4 && this.effectLevel) this.effectLevel--;
+    if(target>this.effectLevel) this.effectLevel=target;
+    else if(this.smoothWindows>=4 && this.effectLevel>target) this.effectLevel--;
     const next=load>=2 ? Math.max(.7,this.renderScale-.1)
       : !load && this.smoothWindows>=6 ? Math.min(1,this.renderScale+.1) : this.renderScale;
-    if(next===this.renderScale) return;
+    if(next===this.renderScale) {
+      if(!load && this.smoothWindows>=4) this.pendingScale=undefined;
+      return;
+    }
     this.pendingScale=next;
     this.smoothWindows=0;
   }
@@ -1820,7 +1885,9 @@ export class CourtScene {
   private resizeRenderer(): void {
     const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
     // Bound fragment work on high-DPI and 4K displays. HUD text remains native resolution.
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(3_200_000 / Math.max(1, w * h)));
+    const pixels=this.quality==='Performance'?1_550_000:this.quality==='Balanced'?2_250_000:
+      this.quality==='Ultra'?4_200_000:3_200_000;
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(pixels / Math.max(1, w * h)));
     this.renderer.setDrawingBufferSize(w, h, ratio*this.renderScale);
     this.renderer.domElement.style.width = w + 'px';
     this.renderer.domElement.style.height = h + 'px';

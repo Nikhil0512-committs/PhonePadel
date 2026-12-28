@@ -1,3 +1,4 @@
+import { courtGrain } from './finish.js';
 import * as THREE from 'three';
 import { GAME_CONFIG } from '../shared/config.js';
 import type { CourtRuleset } from '../shared/types.js';
@@ -318,7 +319,7 @@ export function buildArenaCourt(
 
   // Strictly ordered floor heights: apron top -0.004, playing surface top 0.000, kitchen top 0.004, lines top 0.008
   box(root, W + 4, 0.02, L + 4, o.border, 0, -0.014, 0, false);
-  const surfaceMat = std(o.surface);
+  const surfaceMat = std(o.surface,{map:courtGrain()});
   box(root, W, 0.02, L, surfaceMat, 0, -0.01, 0, false);
 
   const lineMat = basic('#f4f7fb');

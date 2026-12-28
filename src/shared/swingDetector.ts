@@ -655,7 +655,11 @@ export class SwingDetector {
       end=s;
     }
     const z=peak.linearPlayer.z;
-    if(z<floor || count<2 || p.t-start<48 || impulse<.085 ||
+    // High-rate phones can resolve a soft sustained push without a sharp
+    // peak. Require corroborating samples, forward travel and a quiet baseline.
+    const sustained=count>=4 && p.t-start>=80 && impulse>=.102 && this.idleNoise<.36 &&
+      peak.linearPlayer.z>vecMag(peak.linearPlayer)*.8;
+    if(z<(sustained?floor*.83:floor) || count<2 || p.t-start<48 || impulse<.085 ||
        p.t-peak.t<18 || p.linearPlayer.z>z*.72) return null;
     this.forwardStartMs=start;
     this.peakTimeMs=peak.t;
@@ -789,7 +793,8 @@ export class SwingDetector {
     rawAimX = clamp(rawAimX * calScale, -1, 1);
 
     // Hysteresis deadzone prevents rapid sign flipping right around neutral center
-    const dz = this.lastAimSign === 0 ? aimCfg.deadzone : Math.max(0.03, aimCfg.deadzone - aimCfg.deadzoneHysteresis);
+    const dz = this.lastAimSign*rawAimX>0 && Math.abs(lateral)>=aimCfg.deadzone
+      ? Math.max(.03,aimCfg.deadzone-aimCfg.deadzoneHysteresis) : aimCfg.deadzone;
     // A wide diagonal still needs forward motion. Directional calibration
     // maps a deliberate left/right stroke to 0.68 before the deadzone.
     const lateralAim = applyDeadzone(rawAimX, dz);

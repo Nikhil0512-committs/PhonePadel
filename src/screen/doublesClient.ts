@@ -139,6 +139,11 @@ export class DoublesClient {
       if(l) setTimeout(()=>{if(!this.closed && this.ws===ws) this.connect({type:'join',code:l.code,token:l.token});},900);
     };
   }
+  get localRig() {
+    const l=this.lobby;
+    if(!l || !this.current || this.current.paused || (l.king && l.me%2)) return;
+    return this.rig(l.me);
+  }
   private rig(i:number) {
     // Local avatar is always the primary rig for the camera's end.
     if(this.lobby?.king) return team(i);
@@ -360,7 +365,7 @@ export class DoublesClient {
     }
     const restore=rememberCode(this.root.querySelector<HTMLInputElement>('input'));
     this.root.innerHTML=`<div class="duo-bg"><section class="duo-panel"><div class="lobby-head"><strong>${l?title:'ONLINE'}</strong>${ruleButton}</div>
-      ${body}${f?.paused?'<button data-network>Network stats · N</button>':''}<div role="status">${this.status}</div>${pairing}${!f||f.paused?movementPicker(this.movement):''}${button('leave',l?'Leave room':'Back')}</section></div>`;
+      ${body}${f?.paused?'<button data-network>Network stats · N</button>':''}<div role="status">${this.status}</div>${pairing}${!f||f.paused?movementPicker(this.movement)+this.scene.graphicsPicker:''}${button('leave',l?'Leave room':'Back')}</section></div>`;
     const input=this.root.querySelector<HTMLInputElement>('input');
     if(input) {restore(input);bindRoomCode(input,true,()=>{});}
   }
@@ -371,15 +376,20 @@ export class DoublesClient {
     }
     const l=this.lobby,latest=this.current;
     if(!l || !latest || !this.frames.length) return;
+    const previousTime=this.renderTime;
     this.renderTime=this.timing.advance(this.renderTime,latest.time,dt,this.cadence);
+    // Align the timeline itself at contact so sound, ball and animation
+    // agree. The next frame resumes here instead of skipping over travel.
+    const first=this.pending[0];
+    if(first && first.time>previousTime && first.time<=this.renderTime &&
+       this.renderTime-first.time<=Math.min(dt*.5,1/120)) this.renderTime=first.time;
     let impact:Vec3|undefined;
+
     while(this.pending.length && this.pending[0]!.time<=this.renderTime) {
       const c=this.pending.shift()!;
       this.previousContact=c;
       if(latest.time-c.time>.25) continue;
-      // Pin on-time contacts only. Replaying an old contact after a dropped
-      // frame would put the ball behind its path, then skip ahead next frame.
-      if(!latest.rules.awaitingServe && this.renderTime-c.time<=1/120) impact=c.pos;
+      if(this.renderTime===c.time && !latest.rules.awaitingServe) impact=c.pos;
       if(c.kind==='hit') {
         const hit=c.event, slot=this.rig(hit.seat);
         this.scene.triggerSwingAnim(slot,hit.side,hit.shot,hit.pos);

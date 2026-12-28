@@ -335,6 +335,11 @@ export class PhonePadelScreenApp {
     this.courtScene = new CourtScene(sceneRoot);
     this.courtScene.setGear(equipped());
     this.rtcHub = new ScreenRtcHub({
+      onPose: (slot,pose) => {
+        if(slot!==1 || this.phase==='paused') return;
+        const local=this.doubles ? this.doubles.localRig : this.isOnlineGuest ? 2 : 1;
+        if(local) this.courtScene.previewPaddle(local,pose);
+      },
       sendSignal: (msg) => this.transport.send(msg),
       onMessage: (_slot, msg) => this.handleIncomingMessage(msg),
       onState: () => {
@@ -602,6 +607,7 @@ export class PhonePadelScreenApp {
     if (this.peerLink && !this.isOnlineGuest) return this.peerLink;
     this.peerLink?.close();
     this.peerLink = new ScreenPeerLink('host', {
+      relayReady:()=>this.transport.status==='connected',
       sendSignal: (msg) => this.transport.send(msg),
       onData: (msg) => this.handlePeerData(msg),
       onState: () => {
@@ -649,6 +655,7 @@ export class PhonePadelScreenApp {
     this.courtScene.setCharacter(2, this.playerCharacter);
     this.peerLink?.close();
     this.peerLink = new ScreenPeerLink('guest', {
+      relayReady:()=>this.peerTransport.status==='connected',
       sendSignal: (msg) => this.peerTransport.send(msg),
       onData: (msg) => this.handlePeerData(msg),
       onState: () => {
@@ -1478,7 +1485,11 @@ export class PhonePadelScreenApp {
         this.statsSince=now;
         const duo=this.doubles?.networkStats;
         const peer=this.getPeerBadgeInfo().text;
-        const path=duo || !peer ? `Server ${this.transport.rttMs||'–'} ms` : peer;
+        const link=this.getLinkBadgeInfo();
+        const phone=link.isP2p ? link.text : link.text ? 'WS via server' : 'unpaired';
+        const server='Server '+(this.transport.rttMs||'–')+' ms';
+        const game=duo ? 'Doubles · server snapshots' : peer ? 'Opponent '+peer : 'Local simulation';
+        const path='Phone '+phone+' · '+server+'\n'+game;
         const feed=duo ? ` · buffer ${Math.round(1000*duo.buffer)} ms` :
           this.isOnlineGuest && this.lastSnapshotArrival ? ` · snapshot age ${Math.round(performance.now()-this.lastSnapshotArrival)} ms` : '';
         const jitter=duo?.jitter??(this.isOnlineGuest?this.guestTiming.jitter:undefined);
@@ -1497,6 +1508,10 @@ export class PhonePadelScreenApp {
   }
 
   private bindInputs(): void {
+    this.overlayRoot.addEventListener('change',e=>{
+      if(e.target instanceof HTMLSelectElement && e.target.matches('[data-graphics]'))
+        this.courtScene.chooseGraphics(e.target.value);
+    });
     this.overlayRoot.addEventListener('click',e=>{
       if((e.target as HTMLElement).closest('[data-network]')) this.toggleNetwork();
     });
@@ -2810,6 +2825,7 @@ export class PhonePadelScreenApp {
             }
           } else if (ev.type === 'net_hit') {
             this.audio.playNetHit();
+            this.courtScene.flexNet(ev.pos.x,this.ball.vel.z);
             if (this.tutorialPracticing && this.tutorialDemoPhase === 'flight' && !ev.crossed && this.tutorialShotPending) {
               this.evaluateTutorialOutcome({ type: 'net_hit', pos: ev.pos, crossed: false });
             }
@@ -2907,7 +2923,8 @@ export class PhonePadelScreenApp {
   private sendHostSnapIfDue(nowMs: number): void {
     if (this.isOnlineGuest || !this.peerLink || this.mode !== 'online_1v1') return;
     if (this.phase !== 'match' || !this.guestConnected) return;
-    const interval=this.ball.active ? GAME_CONFIG.online.snapIntervalMs : 125;
+    // Spend extra snapshots only on a stable direct link, never on TURN or Render.
+    const interval=this.ball.active ? (this.peerLink.fastSnapshots ? 1000/30 : GAME_CONFIG.online.snapIntervalMs) : 125;
     const elapsed=nowMs-this.lastSnapSentAt;
     if(elapsed<interval-1) return;
     this.lastSnapSentAt=elapsed>=interval && elapsed<interval*2 ? this.lastSnapSentAt+interval : nowMs;
@@ -3278,6 +3295,7 @@ export class PhonePadelScreenApp {
       this.courtScene.spawnBounceRipple(msg.pos, isInBounds(msg.pos.x, msg.pos.z) ? '#ffe938' : '#ff4f64');
     } else if (msg.eventKind === 'net') {
       this.audio.playNetHit();
+      this.courtScene.flexNet(msg.pos.x,msg.vel.z);
       this.courtScene.spawnBurst(msg.pos, '#ffffff', 8, 2.2);
     } else if (msg.eventKind === 'glass') {
       this.audio.playGlassHit(Math.hypot(msg.vel.x, msg.vel.y, msg.vel.z));
@@ -3693,6 +3711,7 @@ export class PhonePadelScreenApp {
           }
         } else if (ev.type === 'net_hit') {
           this.audio.playNetHit();
+          this.courtScene.flexNet(ev.pos.x,this.ball.vel.z);
           this.courtScene.spawnBurst(ev.pos, '#ffffff', 8, 2.2);
           if (!ev.crossed && !isWall) {
             const outcome = awardNetFault(this.rules);
@@ -4228,6 +4247,7 @@ export class PhonePadelScreenApp {
           }
         } else if (ev.type === 'net_hit') {
           this.audio.playNetHit();
+          this.courtScene.flexNet(ev.pos.x,this.ball.vel.z);
         }
       }
       if (Math.abs(this.ball.pos.z) > GAME_CONFIG.court.halfLength + 4.5 || (Math.abs(this.ball.pos.y) < 0.05 && Math.hypot(this.ball.vel.x, this.ball.vel.z) < 0.4)) {
@@ -4385,7 +4405,7 @@ export class PhonePadelScreenApp {
         }
         ${this.serveWarningText ? `<div class="shot-popup early">${this.serveWarningText}</div>` : ''}
         ${this.shotPopupText ? `<div class="shot-popup ${this.shotPopupClass}">${this.shotPopupText}</div>` : ''}
-        ${showServePrompt ? `<div class="serve-prompt">Swing upward or press Space — Diagonal ${curServeSide}${this.ruleset === 'classic' ? ' · '+Math.ceil(this.serveSeconds)+'s' : ''}</div>` : ''}
+        ${showServePrompt ? `<div class="serve-prompt">${this.players.some(p=>p.connected)?'Swing up':'Space to serve'} · Diagonal ${curServeSide}${this.ruleset === 'classic' ? ' · '+Math.ceil(this.serveSeconds)+'s' : ''}</div>` : ''}
         ${this.lastCalloutText && this.audio.captionsEnabled
           ? '<div class="callout-pill"></div>'
           : showServePrompt && !this.players.some(p => p.connected)
@@ -4700,6 +4720,7 @@ export class PhonePadelScreenApp {
 
               <div class="settings-list">
                 <div class="setup-choice"><span>Movement</span>${movementPicker(this.movementMode,'tv')}</div>
+                ${this.courtScene.graphicsPicker}
                 ${
                   this.mode !== 'wall_rally'
                     ? `
@@ -4919,6 +4940,7 @@ ${this.mode === 'online_1v1' ? '' : `
             </button>
             <div class="section-label">Movement Mode</div>
             ${movementPicker(myMove,'pause')}
+            ${this.courtScene.graphicsPicker}
             <button type="button" class="btn btn-outline btn-compact" data-network>Network stats · N</button>
             <div class="row-2">
               <button type="button" class="btn btn-primary" id="p-resume">Resume</button>

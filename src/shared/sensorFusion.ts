@@ -224,6 +224,8 @@ export class SensorProcessor {
     this.refreshYaw = !this.needsHeading;
   }
   private previousGyro?: SensorVector;
+  private quietSeconds=0;
+  private readonly trim={x:0,y:0,z:0};
   private stuckZeroLinear = false;
 
   constructor(calibration?: CalibrationData) {
@@ -231,6 +233,7 @@ export class SensorProcessor {
   }
 
   applyCalibration(cal: CalibrationData): void {
+    this.trim.x=this.trim.y=this.trim.z=this.quietSeconds=0;
     this.refreshYaw = false;
     this.needsHeading = cal.orientationMode !== 'full' || !cal.neutralQuat;
     this.neutralGravityDevice = { ...cal.neutralGravity };
@@ -246,6 +249,7 @@ export class SensorProcessor {
   }
 
   setNeutralFrame(neutralQuat: Quat, neutralGravity: SensorVector, accelBias: SensorVector, gyroBias: SensorVector, screenAngleDeg = 0): void {
+    this.trim.x=this.trim.y=this.trim.z=this.quietSeconds=0;
     this.refreshYaw = false;
     this.needsHeading = false;
     this.neutralQuat = quatNormalize(neutralQuat);
@@ -261,6 +265,8 @@ export class SensorProcessor {
   reset(): void {
     this.lastT = -Infinity;
     this.previousGyro = undefined;
+    this.quietSeconds=0;
+    this.trim.x=this.trim.y=this.trim.z=0;
     this.orientationQuat = { ...this.neutralQuat };
     this.gravityEstDevice = { ...this.neutralGravityDevice };
     this.repeatedRawCount = 0;
@@ -369,6 +375,14 @@ export class SensorProcessor {
           z: s.ra - this.neutralGyroBias.z, // alpha -> Z
         }
       : { x: 0, y: 0, z: 0 };
+
+    // Subtract only a small, session-local residual. Never rotate the saved
+    // neutral frame to match a backswing or sustained aiming gesture.
+    if(explicitGyroPresent) {
+      gyroDevice.x-=this.trim.x;
+      gyroDevice.y-=this.trim.y;
+      gyroDevice.z-=this.trim.z;
+    }
 
     // 1. Update live orientation quaternion (device -> world-up frame)
     let orientationMode: OrientationMode;
@@ -482,6 +496,15 @@ export class SensorProcessor {
       linearDevice = { x: 0, y: 0, z: 0 };
     }
 
+    const quiet=valid && explicitGyroPresent && useLinearSensor && !this.stuckZeroLinear &&
+      vecMag(linearDevice)<.32 && vecMag(gyroDevice)<1.5 && dtSec>0 && dtSec<.08;
+    this.quietSeconds=quiet ? this.quietSeconds+dtSec : 0;
+    if(this.quietSeconds>1.2) {
+      const rate=1-Math.exp(-dtSec/5);
+      for(const axis of ['x','y','z'] as const)
+        this.trim[axis]=Math.max(-.65,Math.min(.65,this.trim[axis]+rate*gyroDevice[axis]));
+    }
+
     // 3. Transform device-local vectors into calibrated player-relative frame:
     //    q_rel maps current device frame -> calibrated neutral frame (preserving relative heading when full orient/gyro exists!)
     const qRel = quatNormalize(quatMultiply(quatConjugate(this.neutralQuat), this.orientationQuat));
@@ -515,6 +538,8 @@ export class SensorProcessor {
       linearPlayer,
       gravityPlayer,
       gyroPlayer,
+      // q and -q encode the same orientation. Use the shortest rotation.
+      wrist: applyScreenRotation(qRel.w<0 ? {x:-qRel.x,y:-qRel.y,z:-qRel.z} : qRel,screenAngle),
       orientationQuat: { ...this.orientationQuat },
       screenAngleDeg: screenAngle,
       raw,
