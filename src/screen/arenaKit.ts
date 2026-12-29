@@ -144,13 +144,39 @@ export function plankTex(k: ArenaKit, base: string, rep: [number, number]): THRE
   );
 }
 
-export function skyDome(k: ArenaKit, stops: [number, string][]): THREE.Mesh {
-  const t = k.tex(8, 512, (g, w, h) => {
+export function skyDome(k: ArenaKit, stops: [number, string][],city=false): THREE.Mesh {
+  const t = k.tex(city?1024:8,city?1536:512, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
     stops.forEach(([p, c]) => gr.addColorStop(p, c));
     g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
+    if(!city)return;
+    // Bake the distant windows into the existing sky texture once per arena.
+    const rng=rndGen(545);
+    for(let i=0;i<360;i++){
+      g.fillStyle='rgba(252,236,255,'+(.18+rng()*.5)+')';
+      g.fillRect(rng()*w,rng()*h*.446,1.2,1.2);
+    }
+    for(const [layer,paint] of ['#865676','#493964','#252442'].entries()){
+      for(let x=0;x<w;){
+        const width=Math.ceil(9+layer*6+rng()*23);
+        const y=Math.round(h*.5+layer*33-12-rng()*60);
+        g.fillStyle=paint;
+        g.fillRect(x,y,width,h-y);
+        g.fillRect(x+width*.25,y-4,width*.45,5);
+        if(rng()>.74)g.fillRect(x+width*.48,y-14,1,16);
+        for(let i=x+3;i<x+width-3;i+=4)for(let j=y+5;j<y+165;j+=6){
+          if(rng()<.62)continue;
+          g.fillStyle=rng()<.45?'#f7ba80':'#91a9d1';
+          g.globalAlpha=.25+rng()*.48;
+          g.fillRect(i,j,2,2.5);
+        }
+        g.globalAlpha=1;
+        x+=width+Math.ceil(rng()*4);
+      }
+    }
   });
+  if(city){t.wrapS=THREE.RepeatWrapping;t.repeat.x=3;}
   const m = new THREE.Mesh(
     new THREE.SphereGeometry(430, 32, 24),
     new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false }),

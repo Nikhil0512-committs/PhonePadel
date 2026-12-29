@@ -639,7 +639,9 @@ export class SwingDetector {
   // Look for a small forward push that has already started easing off.
   // Integrated impulse rejects one-sample spikes, even at a low sensor rate.
   private softTouch(p:ProcessedMotionSample,threshold:number):SwingEvent|null {
-    const floor=Math.max(1.35,Math.min(2.25,threshold*.26),this.idleNoise*2.6);
+    // A soft kitchen push is identified by its accumulated forward motion.
+    // Keep the peak threshold independent of how many samples fit in 175 ms.
+    const floor=Math.max(1.12,Math.min(1.8,threshold*.18),this.idleNoise*2.8);
     const tail=this.ring[this.ring.length-2];
     if(!tail || p.linearPlayer.z>=tail.linearPlayer.z || tail.linearPlayer.z<floor*.32) return null;
     let end=p, peak=tail, count=0, impulse=0, start=p.t;
@@ -655,11 +657,11 @@ export class SwingDetector {
       end=s;
     }
     const z=peak.linearPlayer.z;
-    // High-rate phones can resolve a soft sustained push without a sharp
-    // peak. Require corroborating samples, forward travel and a quiet baseline.
-    const sustained=count>=4 && p.t-start>=80 && impulse>=.102 && this.idleNoise<.36 &&
+    // Two readings on a 20 Hz phone can cover the same push as ten at
+    // 100 Hz. Require duration and direction rather than a high sample count.
+    const sustained=count>=2 && p.t-start>=75 && impulse>=.095 && this.idleNoise<.36 &&
       peak.linearPlayer.z>vecMag(peak.linearPlayer)*.8;
-    if(z<(sustained?floor*.83:floor) || count<2 || p.t-start<48 || impulse<.085 ||
+    if(z<(sustained?Math.max(1.04,floor*.9):floor) || count<2 || p.t-start<48 || impulse<.085 ||
        p.t-peak.t<18 || p.linearPlayer.z>z*.72) return null;
     this.forwardStartMs=start;
     this.peakTimeMs=peak.t;

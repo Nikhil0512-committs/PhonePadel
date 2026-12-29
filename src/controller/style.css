@@ -865,3 +865,51 @@ body {
 .menu-view .paddle-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .menu-view .paddle-tools>.btn{width:100%;padding-inline:4px}
 .phone-menu .menu-heading .btn,.phone-menu .phone-invite .btn{padding-inline:14px}
+
+body:has(.menu-view){background:linear-gradient(160deg,#102735,#08161f 52%);font-family:system-ui,sans-serif}
+#app:has(.menu-view){gap:18px;padding-inline:clamp(12px,4.5vw,22px)}
+#app:has(.menu-view) .topbar{padding:6px 0 14px;background:none;border:0;border-radius:0;border-bottom:1px solid #ffffff17;backdrop-filter:none}
+#app:has(.menu-view) .brand{letter-spacing:-.6px;font-size:18px}
+.menu-view .phone-menu{gap:14px}
+.menu-view .menu-heading h2{font-size:22px;letter-spacing:-.8px}
+.menu-view .menu-heading span{font-size:12px;text-transform:capitalize}
+.menu-view .game-tabs{background:#071722;box-shadow:0 0 0 1px #ffffff12;border-radius:14px}
+.menu-view .game-tabs .btn{min-height:41px;font-weight:700;border-radius:11px}
+.menu-view .phone-menu .player-pick{position:relative;isolation:isolate;padding:0;border:0;min-height:138px;background:#0d2532}
+.menu-view .player-pick .venue-bg{position:absolute;inset:0;width:100%;max-width:none;height:100%;object-fit:cover;object-position:50% 40%;z-index:-2}
+.menu-view .player-pick:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#061827fa,#061827b8 44%,#0618270d 95%);z-index:-1}
+.menu-view .player-pick .pick-face{width:41%;max-width:156px;order:2;filter:drop-shadow(0 6px 9px #0519257d)}
+.menu-view .player-pick span{padding:16px 0 34px 17px}
+.menu-view .player-pick small{color:#daf0fa;font-size:12px}
+.menu-view .player-pick small:first-child{color:#75ffda;letter-spacing:1.2px;text-transform:uppercase;font-size:10px}
+.menu-view .player-pick strong{font-size:30px;line-height:1.2;letter-spacing:-1px}
+.menu-view .player-pick b{position:absolute;left:17px;bottom:12px;padding:0;font-size:12px}
+.menu-view .choice-title{color:#e0edf2;font-size:14px}
+.menu-view .choice-title+.pick-row .btn{font-weight:650;background:#193341;border:1px solid #ffffff0d}
+.menu-view .choice-title+.pick-row .btn.selected{color:#6ffbd0;border-color:#4ceabd;background:#123b39}
+.menu-view .match-options{background:#112a37;border-color:#ffffff14}
+.menu-view .match-options summary span{margin-left:auto}
+.menu-view .match-options summary{padding-block:12px}
+.menu-view .launch{background:none;padding:0;position:static}
+.menu-view .launch #start-btn{border-radius:15px;font-size:17px;letter-spacing:-.25px}
+.menu-view .practice-links .btn,.menu-view .paddle-tools .btn{background:none;border:0;color:#bad4df;min-height:44px;font-size:13px;font-weight:630}
+.menu-view .practice-links{border-bottom:1px solid #ffffff14}
+.menu-view .paddle-tools{margin:0}
+.menu-view .phone-menu button:active:not(:disabled){transform:scale(.98)}
+.playing .swing-pad:disabled{opacity:1;background:radial-gradient(ellipse at center,#134442,#0d2a34);border:1px solid #2e6d69;color:#87ffda;letter-spacing:-.5px}
+.playing .swing-pad .sub{letter-spacing:0;color:#b8d6df}
+@media(max-height:700px){.menu-view .phone-menu{gap:10px}#app:has(.menu-view){gap:10px}.menu-view .phone-menu .player-pick{min-height:121px}.menu-view .player-pick .pick-face{max-width:118px}}
+
+#app .card.playing{background:#0b202d;border:1px solid #ffffff12}
+.playing #tap-swing.swing-pad{color:#042b2d;background:linear-gradient(120deg,#6bffd5,#32dca9);border:0;box-shadow:none;font-size:23px;letter-spacing:-.6px}
+.playing #tap-swing.swing-pad:active{background:#cdfff0}
+.playing #tap-swing.swing-pad .sub{color:#104e49;font-size:13px;font-weight:600}
+.playing .touch-grid button{background:#153241;border-color:#ffffff12;font-weight:650}
+.playing .touch-grid button[aria-pressed=true]{background:#99e6fa;color:#082534;border-color:#99e6fa}
+.playing .aim-row button[aria-pressed=true]{background:#95f6d8;color:#09292a;border-color:#95f6d8}
+.playing .paddle-tools .btn{font-size:clamp(11px,3.4vw,14px);min-height:40px;font-weight:650}
+.playing .paddle-status meter{max-width:35%;flex:1}
+.playing .paddle-status .fuel-title{color:#9cc2d0}
+.playing .feedback-banner:not(.hit,.miss,.point,.fault){color:#afcbd9;background:none;font-weight:500}
+.playing #arm-super-btn:disabled{font-size:13px;font-weight:700}
+@media(max-height:680px) and (orientation:portrait){.playing:has(.touch-grid) #tap-swing.swing-pad{min-height:76px}.playing .touch-grid button{min-height:33px}}

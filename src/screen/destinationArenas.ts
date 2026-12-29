@@ -287,7 +287,7 @@ export function buildDestination(id:Destination):ArenaHandle {
   Object.assign(sun.shadow.camera,{left:-10,right:10,top:12,bottom:-12,near:1,far:65});
   sun.shadow.bias=-.0005;sun.shadow.normalBias=.018;
   const fill=new T.DirectionalLight(cfg.fillColor,cfg.fillIntensity);
-  fill.position.set(-4,6,-7);
+  fill.position.set(-4,4,-8);
   root.add(new T.HemisphereLight(cfg.hemiSky,cfg.hemiGround,cfg.hemiIntensity),sun,fill);
   return {group:root,roof,label:cfg.label,spectators:crowd.N,sky:{bg:cfg.sky,fog:[cfg.fog,cfg.fogNear,cfg.fogFar]},
     setRuleset:court.setRuleset,updateCrowd:crowd.crowd,setScoreboard,

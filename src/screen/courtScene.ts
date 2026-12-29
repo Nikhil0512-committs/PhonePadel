@@ -218,6 +218,21 @@ export class CourtScene {
 
   private ballMesh: THREE.Mesh;
   private shadowMesh: THREE.Mesh;
+  private readonly footShadows=new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1.32,.85).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({map:shadowFalloff(),color:0x031525,
+      opacity:.32,transparent:true,depthWrite:false}),4);
+  private readonly footTransform=new THREE.Matrix4();
+
+  private groundPlayers(first:Vec3,second:Vec3,partners?:readonly {pos:Vec3}[]){
+    const shadows=this.footShadows;
+    shadows.count=this.mode==='wall_rally'?1:partners?4:2;
+    for(let i=0;i<shadows.count;i++){
+      const p=i===0?first:i===1?second:partners![i-2]!.pos;
+      shadows.setMatrixAt(i,this.footTransform.makeTranslation(p.x,.014,p.z));
+    }
+    shadows.instanceMatrix.needsUpdate=true;
+  }
   private landingRing: THREE.Mesh;
   private timingRing: THREE.Mesh;
   private serveBoxHighlight: THREE.Mesh;
@@ -334,9 +349,17 @@ export class CourtScene {
         roughness: 0.32,
         metalness: 0.05,
         emissive: '#ffd900',
-        emissiveIntensity: 0.16,
+        emissiveIntensity: 0.25,
       }),
     );
+    // Keep the silhouette readable against pale skies without a bloom pass.
+    (this.ballMesh.material as THREE.MeshStandardMaterial).onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float rim = 1.0 - clamp(dot(normalize(vViewPosition),normal),0.0,1.0);
+        outgoingLight *= 1.0 - 0.82*smoothstep(0.32,0.84,rim);
+        #include <opaque_fragment>
+      `);
+    };
     this.ballMesh.castShadow = true;
     this.scene.add(this.ballMesh);
 
@@ -373,6 +396,11 @@ export class CourtScene {
     this.shadowMesh.rotation.x = -Math.PI / 2;
     this.shadowMesh.position.y = 0.017;
     this.scene.add(this.shadowMesh);
+    // A single batch keeps shoes grounded even between shadow-map updates.
+    this.footShadows.frustumCulled=false;
+    this.footShadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.footShadows.count=0;
+    this.scene.add(this.footShadows);
 
     // Landing prediction ring marker
     this.landingRing = new THREE.Mesh(
@@ -1033,8 +1061,8 @@ export class CourtScene {
 
       this.shadowMesh.position.set(ballPos.x, 0.017, ballPos.z);
       const heightFactor = Math.max(0.32, 1 - ballPos.y * 0.12);
-      this.shadowMesh.scale.setScalar(heightFactor);
-      (this.shadowMesh.material as THREE.MeshBasicMaterial).opacity = 0.45 * heightFactor;
+      this.shadowMesh.scale.setScalar(1+(1-heightFactor)*.78);
+      (this.shadowMesh.material as THREE.MeshBasicMaterial).opacity = 0.56 * heightFactor * heightFactor;
 
       if (ballTrailEnabled && !paused) {
         // Sample in seconds, not frames. The tail keeps a consistent length
@@ -1127,6 +1155,7 @@ export class CourtScene {
       this.serveBoxHighlight.visible = false;
     }
 
+    this.groundPlayers(p1Pos,p2Pos,params.partners);
     this.showTurn(params.turnPosition);
     // Avatars (athletic ready stance, waist twist, ball-tracking head, 3-phase 10-shot animations!)
     const lookTarget = ballActive ? ballPos : null;

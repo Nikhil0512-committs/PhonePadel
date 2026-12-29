@@ -123,7 +123,7 @@ export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<
   root.add(roof);
 
   const k = createArenaKit();
-  root.add(skyDome(k, SKY_STOPS[id]));
+  root.add(skyDome(k, SKY_STOPS[id],id==='skyline'));
 
   const cfg = GAME_CONFIG.themes[id];
   root.add(new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, cfg.hemiIntensity));
@@ -132,10 +132,10 @@ export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, {
-    left: -16,
-    right: 16,
-    top: 16,
-    bottom: -16,
+    left: -12,
+    right: 12,
+    top: 12,
+    bottom: -12,
     near: 1,
     far: 60,
   });
@@ -144,7 +144,7 @@ export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<
   root.add(sun);
 
   const fill = new THREE.DirectionalLight(cfg.fillColor, cfg.fillIntensity);
-  fill.position.set(-10, 12, -12);
+  fill.position.set(-7, 5, -13);
   root.add(fill);
 
   // Align the GLB playing surface (~0.015 m in Blender export) cleanly to y = 0.000 m.

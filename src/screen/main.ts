@@ -4498,7 +4498,7 @@ export class PhonePadelScreenApp {
       const ready=linked && p1.ready;
       const title=this.mode==='online_1v1'?'Online 1v1':this.mode==='wall_rally'?'Wall practice':'Vs AI';
       this.overlayRoot.innerHTML=`
-        <div class="overlay-backdrop"><section class="screen-hub">
+        <div class="overlay-backdrop"><section class="screen-hub ${ready?'paired':''}">
           <header><strong>${GAME_CONFIG.appName}</strong><nav>
             <button class="chip-btn" data-account>${accountLabel()}</button>
             <button class="chip-btn" data-rivals>${friendsLabel()}</button>
@@ -4507,14 +4507,17 @@ export class PhonePadelScreenApp {
           <div class="screen-pair">
             <div><span class="section-label">${ready?'Paddle ready':linked?'Phone connected':'Your phone is your paddle'}</span>
             <h1>${ready?title:linked?'Set up your grip':'Scan to play'}</h1>
-            <p>${ready?'Choose your game and start from your phone.':linked?'Allow motion on your phone and hold it steady, or choose tap controls.':'Scan the QR code with your camera. Open the link and tap Connect.'}</p>
+            <p>${ready?'Choose your game on your phone, then tap Start.':linked?'Allow motion on your phone and hold it steady, or choose tap controls.':'Scan the QR code with your camera. Open the link and tap Connect.'}</p>
             ${ready?`<div class="screen-selection"><img src="${imageUrl('/portraits/'+hero.id+'.webp')}" alt=""><div><strong>${hero.name}</strong>
-            <p>${GAME_CONFIG.themes[this.theme].label} · ${this.mode==='match'?this.difficulty+' · ':''}${this.mode==='wall_rally'?'Practice':'To '+this.targetScore}</p></div></div>`:
+            <p>${this.mode==='match'?this.difficulty+' · ':''}${this.mode==='wall_rally'?'Practice':'To '+this.targetScore}</p></div></div>`:
             `<small>Or open ${location.host}/controller and enter the code.</small>`}
             ${this.mode==='online_1v1'?`<p>Match ${this.isOnlineGuest?this.onlineHostCode:this.roomCode} · ${this.isOnlineGuest?this.guestLocalReady?'Ready':'Guest':this.guestReady?'Friend ready':this.guestConnected?'Friend connected':'Waiting for friend'}</p>`:''}
             <small data-pair-error></small>
             </div>
-            ${ready?`<aside><img class="court-poster" src="${imageUrl('/courts/'+this.theme+'.webp')}" alt="Court preview"><p data-phone-status>${this.getLinkBadgeInfo().text}</p></aside>`:this.pairCard()}
+            ${ready?`<aside class="venue-shot">
+              <img class="court-poster" src="${imageUrl('/courts/'+this.theme+'.webp')}" alt="${GAME_CONFIG.themes[this.theme].label} court">
+              <div class="venue-caption"><strong>${GAME_CONFIG.themes[this.theme].label}</strong><span data-phone-status>${this.getLinkBadgeInfo().text}</span></div>
+            </aside>`:this.pairCard()}
           </div></section></div>`;
       this.overlayRoot.querySelector('[data-pair-error]')!.textContent=this.guestJoinError || this.arenaLoadError || (this.loadingArenaTheme?'Loading court…':'');
       return;

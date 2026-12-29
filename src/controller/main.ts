@@ -141,7 +141,7 @@ class ControllerApp {
   private calTimer: number | null = null;
 
   private gameState: StateMessage | null = null;
-  private feedbackText = 'Ready — swing to play!';
+  private feedbackText = 'Follow the arrow on the court';
   private feedbackClass = '';
   private feedbackTimer: number | null = null;
   private flashTimer: number | null = null;
@@ -545,10 +545,10 @@ class ControllerApp {
       superBtn.style.setProperty('--charge',superCharge+'%');
       superBtn.className = `btn ${superArmed ? 'btn-sun' : superReady ? 'btn-primary' : 'btn-outline'} btn-sm`;
       superBtn.textContent = superArmed
-        ? '⚡ SUPER ARMED — SWING NOW!'
+        ? 'Super ready · Hit now'
         : superReady
-          ? '⚡ TAP TO ARM SUPER SHOT!'
-          : `SUPER CHARGE ${superCharge}%`;
+          ? 'Tap to arm super shot'
+          : `Super · ${superCharge}%`;
     }
   }
 
@@ -987,7 +987,7 @@ class ControllerApp {
     if (this.feedbackTimer !== null) window.clearTimeout(this.feedbackTimer);
     this.feedbackTimer = window.setTimeout(() => {
       this.feedbackClass = '';
-      this.feedbackText = 'Ready — swing to play!';
+      this.feedbackText = 'Follow the arrow on the court';
       const banner = this.mainCardEl.querySelector('#feedback-banner');
       if (banner) {
         banner.className = 'feedback-banner';
@@ -1333,11 +1333,12 @@ class ControllerApp {
       ${movementPicker(activeMovement,'phone')}
       </section>`:'';
     const hostControls=!duo && isHost && lobby ? `<section class="phone-menu">
-      <div class="menu-heading"><h2>${guest?'Online 1v1':'Play'}</h2><span>${this.touchOnly?'Tap controls':'Motion ready'}</span></div>
+      <div class="menu-heading"><h2>${guest?'Online 1v1':'Match setup'}</h2><span>${this.touchOnly?'Touch':'Motion'} · ${activeMovement}</span></div>
       ${modeTabs}
       <button id="change-player" class="player-pick" aria-expanded="${this.showMatchOptions}">
-        <img crossorigin="anonymous" src="${imageUrl('/portraits/'+activeChar+'.webp')}" alt="">
-        <span><small>Your player</small><strong>${hero.name}</strong><small>${hero.styleTag}</small></span>
+        <img class="venue-bg" src="${imageUrl('/courts/'+activeTheme+'.webp')}" alt="">
+        <img class="pick-face" crossorigin="anonymous" src="${imageUrl('/portraits/'+activeChar+'.webp')}" alt="">
+        <span><small>${GAME_CONFIG.themes[activeTheme].label}</small><strong>${hero.name}</strong><small>${hero.styleTag}</small></span>
         <b>Change ›</b>
       </button>
       ${mode==='match'?difficulty:online?guest?`<div class="menu-heading"><strong>Room ${code}</strong><button class="btn btn-sm" id="quit-btn">Leave</button></div>`:
@@ -1345,7 +1346,7 @@ class ControllerApp {
         '<p class="muted">Solo practice · Keep the ball in play against the wall.</p>'}
       ${settings?.status?`<small role="status">${settings.status}</small>`:''}
       <details class="match-options" ${this.showMatchOptions?'open':''}>
-        <summary>Match settings <span>${GAME_CONFIG.themes[activeTheme].label} · ${activeMovement}</span></summary>
+        <summary>Match settings <span>${mode==='wall_rally'?'Practice':(activeRuleset==='classic'?'Classic':'Glass')+' · To '+activeTargetScore}</span></summary>
         <div class="menu-settings">
         ${unlockHint(st?.xp??0)}
         <div class="portrait-grid">${GAME_CONFIG.characters.map(c=>{
@@ -1364,7 +1365,7 @@ class ControllerApp {
         </div></details>
       <div class="launch"><button class="btn btn-primary" id="start-btn" ${!st || (online&&!guest&&!st.rivalReady)?'disabled':''}>
        ${mode==='wall_rally'?'Start practice':!online?'Start match':guest?st?.myReady?'Cancel ready':'Mark ready':st?.rivalReady?'Start 1v1':'Waiting for friend'}</button></div>
-      ${online?'':`<div class="pick-row"><button class="btn btn-outline" id="tut-start-btn">Tutorial</button><button class="btn btn-outline" id="lab-start-btn">Shot lab</button></div>`}
+      ${online?'':`<div class="pick-row practice-links"><button class="btn btn-outline" id="tut-start-btn">Tutorial</button><button class="btn btn-outline" id="lab-start-btn">Shot lab</button></div>`}
       </section>`:'';
     const labControls =
       phase === 'test_lab'
@@ -1458,8 +1459,8 @@ class ControllerApp {
       `
       : `
         <button type="button" class="swing-pad" ${motion ? 'disabled' : 'id="tap-swing"'}>
-          <span>${motion ? 'SWING YOUR PHONE' : 'TAP TO SWING'}</span>
-          <span class="sub">${motion ? 'Move your phone like the Tutorial to choose any shot!' : 'Motion off · touch fallback active'}</span>
+          <span>${motion ? 'Swing to hit' : 'Tap to swing'}</span>
+          <span class="sub">${motion ? 'Watch the ball on the big screen' : 'Choose a shot and aim below'}</span>
         </button>
       `;
 
@@ -1491,14 +1492,14 @@ class ControllerApp {
       ${
         phase === 'match' && !st?.doubles
           ? `<button type="button" class="btn ${superArmed ? 'btn-sun' : superReady ? 'btn-primary' : 'btn-outline'} btn-sm" id="arm-super-btn" style="--charge:${superCharge}%" ${superReady ? '' : 'disabled'}>
-              ${superArmed ? '⚡ SUPER ARMED — SWING NOW!' : superReady ? '⚡ TAP TO ARM SUPER SHOT!' : `SUPER CHARGE ${superCharge}%`}
+              ${superArmed ? 'Super ready · Hit now' : superReady ? 'Tap to arm super shot' : `Super · ${superCharge}%`}
             </button>`
           : ''
       }
 
       ${inPlay && phase==='match' ? `<div class="paddle-status">
         <img crossorigin="anonymous" src="${imageUrl(`/portraits/${activeChar}.webp`)}" alt="">
-        <span>${motion?'Motion':'Touch'} · <span id="grip-name">${grip}</span> hand</span>
+        <span>${motion?'Motion':'Touch'} · <span id="grip-name">${grip}</span></span>
         <span class="fuel-title">Energy</span><meter aria-label="Energy" min="0" max="100" low="28" high="55" optimum="100" value="${fuel}"></meter>
         <strong id="fuel-label">${fuel}%</strong>
       </div>`:''}
@@ -1561,7 +1562,7 @@ class ControllerApp {
       ${tutorialControls}
       ${pauseControls}${phase==='paused'?displayOptions:''}
       ${resultControls}
-      <div class="paddle-tools"><button type="button" class="btn btn-outline btn-sm" id="open-tools">Paddle settings</button>${inPlayControls}</div>
+      <div class="paddle-tools"><button type="button" class="btn btn-outline btn-sm" id="open-tools">${inPlay?'Settings':'Paddle settings'}</button>${inPlayControls}</div>
     `;
 
     this.mainCardEl.classList.toggle('menu-view',lobby);

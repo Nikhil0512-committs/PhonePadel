@@ -75,3 +75,14 @@ it('tracks physics without adding a second delay after uneven frames',()=>{
     expect(frame.z).toBeCloseTo(pos(t-step).z,9);
   }
 });
+
+it.each(['ios','android'] as const)('captures a light push once at different %s sensor rates',platform=>{
+  for(const step of [8,16,25,33,40,50]){
+    const d=new SwingDetector();
+    d.setSoftTouchEnabled(true);
+    const events=d.replayTrace(push(platform,step,1.4));
+    expect(events,platform+' '+step).toHaveLength(1);
+    expect(events[0]!.power).toBeLessThan(.3);
+    expect(d.replayTrace(push(platform,step,.85))).toHaveLength(0);
+  }
+});
