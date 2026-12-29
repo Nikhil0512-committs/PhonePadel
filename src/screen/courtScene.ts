@@ -145,6 +145,11 @@ export class CourtScene {
   private quality:Quality=(()=>{
     try {return quality(localStorage.getItem('phonepadel.graphics')??'Performance');} catch {return 'Performance';}
   })();
+  get graphicsMode(){return this.quality;}
+  nextGraphics(){
+    const choices=['Auto','Low','Performance','Balanced','Ultra'];
+    this.chooseGraphics(choices[(choices.indexOf(this.quality)+1)%choices.length]!);
+  }
   get graphicsPicker() {return graphicsPicker(this.quality);}
   chooseGraphics(value:string) {
     const next=quality(value);

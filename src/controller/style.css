@@ -810,3 +810,58 @@ body {
 .response-picker legend{font-weight:800;padding:0 0 8px}
 .response-picker .btn{min-width:0;padding:10px 2px;text-transform:capitalize;font-size:clamp(11px,3.3vw,14px)}
 .response-picker p{grid-column:1/-1;margin:4px 0 0;color:#bfd9e6;font-size:13px;line-height:1.4}
+
+/* The paired phone owns match setup. Keep primary actions within thumb reach. */
+.card.menu-view{background:none;border:0;box-shadow:none;padding:0;gap:10px;min-width:0}
+.menu-view>.score-strip,.menu-view>.feedback-banner{display:none}
+.phone-menu,.menu-settings{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.menu-heading,.phone-invite,.player-pick,.match-options summary{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.phone-menu .menu-heading h2{font-size:26px;letter-spacing:-1px}
+.menu-heading>span,.phone-menu small,.choice-title{font-size:13px;font-weight:650;color:#b3d1e3}
+.menu-heading>span{color:#69f2cb}
+.menu-heading .btn,.phone-invite .btn{width:auto;padding-inline:16px}
+.phone-menu .btn,.display-options .btn,.menu-view .paddle-tools .btn{font-size:14px;line-height:1.2;min-height:46px;padding:10px 4px;min-width:0;border-radius:13px}
+.game-tabs,.pick-row,.portrait-grid,.duo-picks,.display-options,.phone-join{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:6px}
+.game-tabs{background:#061b29;border-radius:17px;padding:4px;gap:3px}
+.phone-menu .game-tabs .btn:not(.selected){background:none;border-color:transparent;color:#bdd2e0}
+.phone-menu .btn.selected{background:#51edbf;color:#032532;border-color:#51edbf}
+.phone-menu .btn:disabled{opacity:.6}
+.phone-menu .choice-title{margin-bottom:-6px}
+.choice-title+.pick-row .btn{text-transform:capitalize}
+.phone-menu .player-pick{padding:12px 16px 0 6px;border-radius:20px;border:1px solid #337292;background:radial-gradient(ellipse at 12% 100%,#247282,transparent 60%),#103249;color:white;text-align:left;font:inherit;overflow:hidden}
+.player-pick img{width:28%;max-width:106px;align-self:flex-end}
+.player-pick span{flex:1;display:grid;gap:2px;padding-bottom:12px}
+.player-pick strong,.phone-invite strong{font-size:23px;letter-spacing:-.6px}
+.player-pick b{font-size:13px;color:#76ffda;padding-bottom:10px}
+.phone-menu .match-options{background:#102f42;border:1px solid #285069;border-radius:16px;overflow:hidden;padding:0}
+.phone-menu .match-options summary{background:none;color:white;font-size:14px;padding:15px 12px;cursor:pointer}
+.match-options summary span{color:#a7cadb;font-weight:500;text-transform:capitalize;font-size:12px}
+.match-options summary:after{content:'+';color:#63ffd2;font-size:19px}
+.match-options[open] summary:after{content:'−'}
+.menu-settings{padding:0 10px 14px}
+.portrait-grid,.duo-picks{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+.duo-picks{grid-template-columns:repeat(2,minmax(0,1fr))}
+.phone-menu .portrait-grid button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px;font-size:13px;overflow-wrap:anywhere}
+.phone-menu .portrait-grid img{width:100%;height:54px;object-fit:contain}
+.phone-menu .arenas img{object-fit:cover;border-radius:7px}
+.phone-menu .portrait-grid small{font-size:10px}
+.launch{position:sticky;bottom:0;z-index:2;padding:6px 0 max(6px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#081e2c 18%,#081e2c)}
+.launch #start-btn{background:linear-gradient(105deg,#61ffce,#24dbac);color:#062c36;font-size:18px;border:none;border-radius:17px;box-shadow:0 8px 24px #27e8ae20}
+.phone-join{grid-template-columns:minmax(0,1fr) 82px}
+.phone-join input{min-width:0;border:1px solid #37627b;border-radius:12px;background:#081f2c;color:white;padding:12px;font-size:16px}
+.phone-join input::placeholder{color:#9abbca}
+.phone-invite{background:#103448;padding:12px 14px;border-radius:16px}
+.phone-invite strong{display:block;letter-spacing:3px}
+.phone-menu [role=status]{color:#ffd36d;margin:0}
+@media(max-width:360px){.phone-menu .btn,.display-options .btn{font-size:12px}.phone-menu .match-options summary{font-size:13px}.match-options summary span{font-size:11px}}
+
+.phone-menu .launch #start-btn{width:100%;padding-inline:14px}
+.display-options{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+.display-options .btn:last-child{grid-column:1/-1}
+.phone-menu .match-options[open] + .launch{position:static}
+.phone-menu .btn[data-remote=start],.phone-menu .btn[data-remote=ready]{font-size:18px;min-height:56px}
+.phone-menu .btn[data-remote=ready]{background:#51edbf;color:#032532}
+.phone-menu .portrait-grid button:disabled{opacity:.75}
+.menu-view .paddle-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.menu-view .paddle-tools>.btn{width:100%;padding-inline:4px}
+.phone-menu .menu-heading .btn,.phone-menu .phone-invite .btn{padding-inline:14px}

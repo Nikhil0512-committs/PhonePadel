@@ -327,6 +327,8 @@ class ControllerApp {
 
       case 'state': {
         if (this.gameState?.phase !== msg.phase) {
+          this.showMatchOptions=false;
+          window.scrollTo(0,0);
           this.toolsOpen=false;
           closeRulebook();
         }
@@ -338,7 +340,7 @@ class ControllerApp {
           const phaseNow = msg.phase;
           if (
             this.lastReadyLayoutKey === nextKey &&
-            (phaseNow === 'match' || phaseNow === 'wall_rally')
+            (phaseNow === 'match' || phaseNow === 'wall_rally' || phaseNow==='lobby' || phaseNow==='setup')
           ) {
             this.updateReadyDynamicFields();
           } else {
@@ -488,6 +490,7 @@ class ControllerApp {
       st?.theme ?? 'sakura',
       st?.difficulty ?? 'medium',
       st?.character ?? 'jake',
+      st?.cpuCharacter,st?.xp,JSON.stringify(st?.setup),st?.competition,
       st?.targetScore ?? GAME_CONFIG.rules.pointsToWin,
       this.motionStatus,
       this.sensitivity,
@@ -1072,7 +1075,7 @@ class ControllerApp {
     if(this.step!=='ready') this.toolsOpen=false;
     this.debugView.root.hidden=this.step!=='ready';
     if(this.debugView.root.parentElement!==this.appEl) this.appEl.append(this.debugView.root);
-    this.mainCardEl.classList.remove('playing','remote');
+    this.mainCardEl.classList.remove('playing','remote','menu-view');
     this.renderTopbar();
     if (this.activeMoveDir !== 0) {
       this.activeMovePointerId = null;
@@ -1287,82 +1290,82 @@ class ControllerApp {
     const superArmed = Boolean(st?.superArmed);
     const superReady = superCharge >= GAME_CONFIG.superShot.maxCharge;
 
-    const hostControls =
-      !st?.doubles && isHost && (phase === 'lobby' || phase === 'setup')
-        ? `
-          <div class="remote-player">
-            <img crossorigin="anonymous" src="${imageUrl(`/portraits/${activeChar}.webp`)}" alt="">
-            <div><strong>${GAME_CONFIG.characters.find(c=>c.id===activeChar)?.name}</strong>
-            <small>${GAME_CONFIG.themes[activeTheme].label} · ${mode==='match'?diff:mode==='online_1v1'?'Online':'Practice'}</small></div>
-          </div>
-          <div class="btn-row-3">
-            <button type="button" class="btn btn-sm ${mode === 'match' ? 'selected' : ''}" id="mode-match">Vs AI</button>
-            <button type="button" class="btn btn-sm ${mode === 'online_1v1' ? 'selected' : ''}" id="mode-online">1v1</button>
-            <button type="button" class="btn btn-sm ${mode === 'wall_rally' ? 'selected' : ''}" id="mode-wall">Wall</button>
-          </div>
-          <p class="muted" style="margin:0;text-align:center">Watch the court on your screen. When the arrow is above you, ${this.touchOnly?'tap to hit.':'swing gently to hit.'}</p>
-          <details class="match-options" ${this.showMatchOptions ? 'open' : ''}>
-          <summary>Character, arena &amp; rules</summary>
-          <div class="score-label">Character</div>
-          ${unlockHint(st?.xp??0)}
-          <div class="btn-row" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
-            ${GAME_CONFIG.characters
-              .map(
-                (c) =>
-                  `<button type="button" class="btn btn-sm ${activeChar === c.id ? 'selected' : ''}" data-char="${c.id}" ${(st?.xp ?? 0) < unlockXP[c.id] ? 'disabled' : ''} style="padding:4px 2px;font-size:0.78rem"><img class="phone-portrait" crossorigin="anonymous" src="${imageUrl(`/portraits/${c.id}.webp`)}" alt="">${c.name}${(st?.xp ?? 0) < unlockXP[c.id] ? '<small>'+(unlockXP[c.id]-(st?.xp??0))+' XP left</small>' : ''}</button>`,
-              )
-              .join('')}
-          </div>
-          <div class="muted" style="text-align:center">${passives[activeChar]}</div>
-          <div class="score-label">Movement</div>
-          ${movementPicker(activeMovement,'phone')}
-          <div class="score-label">Arena</div>
-          <div class="btn-row-3">
-            ${(['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline'] as CourtTheme[])
-              .map(
-                (th) =>
-                  `<button type="button" class="btn btn-sm ${activeTheme === th ? 'selected' : ''}" data-theme="${th}"><img loading="lazy" crossorigin="anonymous" src="${imageUrl(`/courts/${th}.webp`)}" alt="">${GAME_CONFIG.themes[th].label}</button>`,
-              )
-              .join('')}
-          </div>
-          ${
-            mode === 'match' || mode === 'online_1v1'
-              ? `
-            <div class="score-label">Court Ruleset</div>
-            <div class="btn-row">
-              <button type="button" class="btn btn-sm ${activeRuleset === 'classic' ? 'selected' : ''}" id="rule-classic">Classic</button>
-              <button type="button" class="btn btn-sm ${activeRuleset === 'padel_walls' ? 'selected' : ''}" id="rule-glass">Glass Walls</button>
-            </div>
-            <div class="score-label">Winning Score (win by 2)</div>
-            <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px">
-              ${GAME_CONFIG.rules.targetScoreOptions
-                .map(
-                  (pts) =>
-                    `<button type="button" class="btn btn-sm ${activeTargetScore === pts ? 'selected' : ''}" data-score="${pts}" style="padding:8px 2px">${pts}</button>`,
-                )
-                .join('')}
-            </div>
-            ${
-              mode === 'match'
-                ? `<div class="score-label">Difficulty</div>
-                   <div class="btn-row-3">
-                     <button type="button" class="btn btn-sm ${diff === 'easy' ? 'selected' : ''}" id="diff-easy">Easy</button>
-                     <button type="button" class="btn btn-sm ${diff === 'medium' ? 'selected' : ''}" id="diff-medium">Medium</button>
-                     <button type="button" class="btn btn-sm ${diff === 'hard' ? 'selected' : ''}" id="diff-hard">Hard</button>
-                   </div>`
-                : `<div class="score-label">Share the invite link from the screen so your friend joins!</div>`
-            }`
-              : ''
-          }
-          <button type="button" class="btn btn-outline btn-sm" id="lab-start-btn">Shot lab</button>
-          </details>
-          <div class="btn-row">
-            <button type="button" class="btn btn-outline btn-sm" id="tut-start-btn">Tutorial</button>
-            <button type="button" class="btn btn-primary btn-sm" id="start-btn" ${mode==='online_1v1'&&!st?.guestScreen&&!st?.rivalReady?'disabled':''}>${mode==='wall_rally'?'Start Wall':mode!=='online_1v1'?'Start Match':st?.guestScreen?st.myReady?'Cancel ready':'Mark ready':st?.rivalReady?'Start 1v1':'Waiting for rival'}</button>
-          </div>
-        `
-        : '';
-
+    const lobby=phase==='lobby'||phase==='setup';
+    const settings=st?.setup;
+    const guest=!!st?.guestScreen;
+    const duo=!!st?.doubles;
+    const online=mode==='online_1v1';
+    const opponent=GAME_CONFIG.characters.find(c=>c.id===st?.cpuCharacter)?.name??'AI';
+    const hero=GAME_CONFIG.characters.find(c=>c.id===activeChar)!;
+    const remote=(command:string,label:string,on=false,disabled=false)=>
+      `<button type="button" class="btn btn-sm ${on?'selected':''}" data-remote="${command}" ${disabled?'disabled':''}>${label}</button>`;
+    const format=`<div class="choice-title">Series</div><div class="pick-row">
+      ${[1,3,5].map(n=>remote('best'+n,n===1?'Single':'Best of '+n,settings?.best===n)).join('')}</div>`;
+    const difficulty=`<div class="choice-title">${duo?'Bot difficulty':'Difficulty'}</div><div class="pick-row">
+      ${['easy','medium','hard'].map(level=>duo?remote(level,level,level===diff):
+        `<button class="btn btn-sm ${level===diff?'selected':''}" id="diff-${level}">${level}</button>`).join('')}</div>`;
+    const code=settings?.code??'';
+    const invite=`<div class="phone-invite"><div><small>Invite code</small><strong>${code}</strong></div>
+      <button class="btn btn-sm" id="share-game">Share invite</button></div>`;
+    const join=`<form class="phone-join"><input required maxlength="${duo?6:4}" inputmode="${duo?'numeric':'text'}" autocapitalize="characters" autocomplete="off" aria-label="Friend’s match code" placeholder="${duo?'6-digit':'4-letter'} friend code"><button class="btn btn-sm">Join</button></form>`;
+    const displayOptions=`<div class="display-options">
+      ${remote('graphics','Graphics · '+(settings?.graphics??'Auto'))}
+      ${remote('sound',settings?.sound?'Sound on':'Sound off')}
+      ${remote('voice','Commentary · '+(settings?.voice??'Auto'))}
+    </div>`;
+    const modeTabs=guest?'':`<div class="game-tabs">
+      ${[['match','Vs AI'],['online_1v1','1v1'],['wall_rally','Wall']].map(([value,label])=>
+        `<button class="btn btn-sm ${mode===value?'selected':''}" id="mode-${value==='online_1v1'?'online':value==='match'?'match':'wall'}" ${settings?.busy&&value!=='online_1v1'?'disabled':''}>${label}</button>`).join('')}
+      ${remote('duo','2v2 +',false,settings?.busy)}</div>`;
+    const duoControls=duo&&!inPlay?`<section class="phone-menu">
+      <div class="menu-heading"><h2>${st.king?'King of the Court':code?'Your team':'Play together'}</h2>${remote('leave',code?'Leave':'Back')}</div>
+      ${settings?.status?`<p role="status">${settings.status}</p>`:''}
+      ${!code?`${join}<div class="duo-picks">
+        ${remote('friends','2v2 · Friends',false,settings?.busy)}${remote('bots','2 vs AI',false,settings?.busy)}
+        ${remote('king','King of the Court',false,settings?.busy)}${remote('challenge','Co-op challenge',false,settings?.busy)}</div>
+        <div class="choice-title">Play to</div><div class="pick-row">${[5,7,11].map(n=>remote('to'+n,String(n),n===activeTargetScore)).join('')}</div>
+        ${difficulty}${format}`:`${invite}
+        <p class="muted">${st.competition??'Team play'} · ${st.banner??'Waiting for players'}</p>
+        <div class="duo-picks">${Array.from(settings?.seats??'').map((seat,i)=>remote('seat'+i,
+          (st.king?['Court A','Next','Court B','Queue'][i]:(i<2?'A':'B')+(i%2+1))+' · '+(seat==='M'?'You':seat==='R'?'Ready':seat==='W'?'Waiting':'Take seat'),seat==='M',seat!=='-'||!lobby)).join('')}</div>
+        ${phase==='paused'?'':settings?.host?remote('start',settings.full?phase==='result'?'Play next':'Start game':'Waiting for players',true,!settings.full):
+          remote('ready',settings?.ready?'Cancel ready':'Ready',true)}`}
+      ${movementPicker(activeMovement,'phone')}
+      </section>`:'';
+    const hostControls=!duo && isHost && lobby ? `<section class="phone-menu">
+      <div class="menu-heading"><h2>${guest?'Online 1v1':'Play'}</h2><span>${this.touchOnly?'Tap controls':'Motion ready'}</span></div>
+      ${modeTabs}
+      <button id="change-player" class="player-pick" aria-expanded="${this.showMatchOptions}">
+        <img crossorigin="anonymous" src="${imageUrl('/portraits/'+activeChar+'.webp')}" alt="">
+        <span><small>Your player</small><strong>${hero.name}</strong><small>${hero.styleTag}</small></span>
+        <b>Change ›</b>
+      </button>
+      ${mode==='match'?difficulty:online?guest?`<div class="menu-heading"><strong>Room ${code}</strong><button class="btn btn-sm" id="quit-btn">Leave</button></div>`:
+        `${invite}${settings?.busy?'<small>Friend connected</small>':join}${format}`:
+        '<p class="muted">Solo practice · Keep the ball in play against the wall.</p>'}
+      ${settings?.status?`<small role="status">${settings.status}</small>`:''}
+      <details class="match-options" ${this.showMatchOptions?'open':''}>
+        <summary>Match settings <span>${GAME_CONFIG.themes[activeTheme].label} · ${activeMovement}</span></summary>
+        <div class="menu-settings">
+        ${unlockHint(st?.xp??0)}
+        <div class="portrait-grid">${GAME_CONFIG.characters.map(c=>{
+          const left=unlockXP[c.id]-(st?.xp??0);
+          return `<button data-char="${c.id}" class="btn ${activeChar===c.id?'selected':''}" ${left>0?'disabled':''}>
+            <img loading="lazy" crossorigin="anonymous" src="${imageUrl('/portraits/'+c.id+'.webp')}" alt="">${c.name}${left>0?`<small>${left} XP left</small>`:''}</button>`;
+        }).join('')}</div>
+        <small>${passives[activeChar]}</small>
+        ${mode==='match'?remote('cycle','Opponent · '+opponent+' ↻'):''}
+        <div class="choice-title">Movement</div>${movementPicker(activeMovement,'phone')}
+        ${guest?'':`<div class="choice-title">Arena</div><div class="portrait-grid arenas">
+        ${(Object.keys(GAME_CONFIG.themes) as CourtTheme[]).map(th=>`<button class="btn ${activeTheme===th?'selected':''}" data-theme="${th}"><img loading="lazy" crossorigin="anonymous" src="${imageUrl('/courts/'+th+'.webp')}" alt="">${GAME_CONFIG.themes[th].label}</button>`).join('')}</div>
+        ${mode==='wall_rally'?'':`<div class="pick-row"><button class="btn ${activeRuleset==='classic'?'selected':''}" id="rule-classic">Classic</button><button class="btn ${activeRuleset==='padel_walls'?'selected':''}" id="rule-glass">Glass walls</button></div>
+          <div class="choice-title">Play to · Win by two</div><div class="pick-row">${GAME_CONFIG.rules.targetScoreOptions.map(n=>`<button class="btn ${n===activeTargetScore?'selected':''}" data-score="${n}">${n}</button>`).join('')}</div>`}`}
+        ${displayOptions}
+        </div></details>
+      <div class="launch"><button class="btn btn-primary" id="start-btn" ${!st || (online&&!guest&&!st.rivalReady)?'disabled':''}>
+       ${mode==='wall_rally'?'Start practice':!online?'Start match':guest?st?.myReady?'Cancel ready':'Mark ready':st?.rivalReady?'Start 1v1':'Waiting for friend'}</button></div>
+      ${online?'':`<div class="pick-row"><button class="btn btn-outline" id="tut-start-btn">Tutorial</button><button class="btn btn-outline" id="lab-start-btn">Shot lab</button></div>`}
+      </section>`:'';
     const labControls =
       phase === 'test_lab'
         ? `
@@ -1386,7 +1389,7 @@ class ControllerApp {
             <div class="btn-row-3">
               <button type="button" class="btn btn-outline btn-sm" id="tut-prev-btn">← Prev</button>
               <button type="button" class="btn ${st.tutorial.practicing ? 'btn-sun' : 'btn-primary'} btn-sm" id="tut-try-btn">${st.tutorial.practicing ? 'Demo' : 'Try It!'}</button>
-              <button type="button" class="btn btn-outline btn-sm" id="tut-next-btn">Next →</button>
+              <button type="button" class="btn btn-outline btn-sm" id="tut-next-btn">${st.tutorial.index===st.tutorial.total-1?"Play":"Next →"}</button>
             </div>
             <button type="button" class="btn btn-outline btn-sm" id="quit-btn">Exit Tutorial</button>
           </div>
@@ -1432,7 +1435,7 @@ class ControllerApp {
           </div>
         `
         : `
-          <button type="button" class="btn btn-outline btn-sm" id="recal-btn">Recalibrate Paddle</button>
+          <button type="button" class="btn btn-outline btn-sm" id="recal-btn">Recalibrate</button>
         `;
 
     const motion = this.motionStatus === 'active' && !this.touchOnly;
@@ -1552,15 +1555,45 @@ class ControllerApp {
 
       </details>
       </dialog>
-      ${st?.doubles && isHost && phase==='lobby' ? movementPicker(activeMovement,'phone') : ''}
-      ${hostControls}
+
+      ${hostControls}${duoControls}
       ${labControls}
       ${tutorialControls}
-      ${pauseControls}
+      ${pauseControls}${phase==='paused'?displayOptions:''}
       ${resultControls}
-      <div class="paddle-tools"><button type="button" class="btn btn-outline btn-sm" id="open-tools">⚙ Settings</button>${inPlayControls}</div>
+      <div class="paddle-tools"><button type="button" class="btn btn-outline btn-sm" id="open-tools">Paddle settings</button>${inPlayControls}</div>
     `;
 
+    this.mainCardEl.classList.toggle('menu-view',lobby);
+    this.mainCardEl.querySelectorAll<HTMLButtonElement>('[data-remote]').forEach(btn=>btn.onclick=()=>{
+      this.sendGameMsg({type:'menu_action',action:'remote',command:btn.dataset.remote!});
+    });
+    const form=this.mainCardEl.querySelector<HTMLFormElement>('.phone-join');
+    if(form)form.onsubmit=e=>{
+      e.preventDefault();
+      const input=form.querySelector('input')!;
+      const value=input.value.trim().toUpperCase();
+      if(!(duo?/^[0-9]{6}$/:/^[A-Z]{4}$/).test(value)||value===this.roomCode){
+        input.setCustomValidity('Enter a friend’s '+(duo?'six-digit':'four-letter')+' code.');
+        input.reportValidity();
+        input.oninput=()=>input.setCustomValidity('');
+        return;
+      }
+      this.sendGameMsg({type:'menu_action',action:'remote',command:'join'+value});
+    };
+    this.mainCardEl.querySelector('#share-game')?.addEventListener('click',async event=>{
+      const btn=event.currentTarget as HTMLButtonElement;
+      const url=location.origin+'/?'+(duo?'doubles':'join')+'='+code;
+      try{
+        if(navigator.share)await navigator.share({title:'PhonePadel',url});
+        else {await navigator.clipboard.writeText(url);btn.textContent='Copied';}
+      }catch(error){if((error as Error).name!=='AbortError')btn.textContent='Share code '+code;}
+    });
+    this.mainCardEl.querySelector('#change-player')?.addEventListener('click',()=>{
+      const panel=this.mainCardEl.querySelector<HTMLDetailsElement>('.match-options')!;
+      panel.open=true;
+      panel.scrollIntoView({block:'start'});
+    });
     this.updateRallyDisplay();
     this.haptics.bind(this.mainCardEl);
     const motionOptions=this.mainCardEl.querySelector<HTMLDetailsElement>('.motion-options:not(.haptic-settings)');

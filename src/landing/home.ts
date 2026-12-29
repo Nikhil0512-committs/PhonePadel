@@ -28,7 +28,7 @@ app.innerHTML = `
       <h1>Your phone.<br><em>Your paddle.</em></h1>
       <p>Put the court on your big screen. Swing your phone to serve, slice and smash against friends or the AI.</p>
       <div class="actions">${play}<a href="#how">How to play ↓</a></div>
-      <small>No app download · Touch and keyboard supported</small>
+      <small>No app download · Phone required to start</small>
     </div>
     <figure>
       <div class="court"><img class="view" crossorigin="anonymous" src="${imageUrl(`/courts/sakura-view.jpg`)}" alt="Sakura Shrine pickleball court in PhonePadel" fetchpriority="high" width="1920" height="1320">
@@ -43,9 +43,9 @@ app.innerHTML = `
       <div class="kicker">How to play</div>
       <h2>From sofa to first serve.</h2>
       <div class="steps">
-        <article><span>01</span><h3>Open the court</h3><p>Launch the game on a computer or connect it to a TV. Create a player profile to save XP, then choose a character and a court.</p></article>
+        <article><span>01</span><h3>Open the court</h3><p>Launch the game on a computer or connect it to a TV. Sign in to save XP and leave the pairing code on screen.</p></article>
         <article><span>02</span><h3>Pair your phone</h3><p>Scan the lobby QR code with your camera. Allow motion and calibrate your grip, or choose touch controls. Each online player pairs with their own screen.</p></article>
-        <article><span>03</span><h3>Time your swing</h3><p>Start with Auto movement. Aim diagonally and swing upward to serve. Let the serve and return bounce once each before volleying. Try the tutorial to learn each shot.</p></article>
+        <article><span>03</span><h3>Start from your phone</h3><p>Pick a mode, player and court on your phone. Tap Start match, then watch the glowing arrow on the big screen to see whose turn it is.</p></article>
       </div>
       <aside><b>Give yourself room to swing.</b> Clear the space around you, use a wrist strap and keep a firm grip on your phone.</aside>
     </section>
@@ -66,8 +66,8 @@ app.innerHTML = `
     <section class="wrap block split" id="faq">
       <div><div class="kicker">FAQ</div><h2>Before you serve.</h2></div>
       <div>
-        <details open><summary>What’s the difference between Auto and Assisted?</summary><p>Auto handles both sideways and front-to-back movement. You aim and time your shots. Assisted keeps sideways tracking on and lets you move forward or back with your phone buttons or W and S. Change it in Settings or while paused.</p></details>
-        <details><summary>Can I play without motion sensors?</summary><p>Yes. Choose touch controls, select a shot and direction, then tap to swing. On a keyboard, press Space to swing, A or D to aim and Shift with Space for a softer shot.</p></details>
+        <details open><summary>What’s the difference between Auto and Assisted?</summary><p>Auto handles both sideways and front-to-back movement. You aim and time your shots. Assisted keeps sideways tracking on and lets you move forward or back with your phone buttons or W and S. Change it in Match settings on your phone or while paused.</p></details>
+        <details><summary>Can I play without motion sensors?</summary><p>Yes. Pair your phone and choose tap controls. Start the game on your phone, then tap to swing or use Space and aim with A or D.</p></details>
         <details><summary>How do energy and super shots work?</summary><p>Chasing the ball and swinging use energy. Tired players move more slowly. Time contact in the sweet spot to save energy. In singles, fill the super meter and arm your special shot before swinging.</p></details>
         <details><summary>How do I earn XP?</summary><p>A completed AI match earns ${reward(false,true)} XP for a win or ${reward(false,false)} for a loss. Online singles award ${reward(true,true)} for a win or ${reward(true,false)} for a loss. Sign in to save results, unlock players and compare rivalry records with friends.</p></details>
         <details><summary>Where can I learn the rules?</summary><p>Open Rulebook in the lobby for scoring, serves, the two-bounce rule and kitchen faults. After a match, open Match analysis to see where your shots landed.</p></details>

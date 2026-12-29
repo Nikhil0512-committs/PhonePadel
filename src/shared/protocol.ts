@@ -90,7 +90,12 @@ export interface FeedbackMessage {
   power?: number;
 }
 
+// Only bounded menu state crosses the link. Commands never contain markup or selectors.
+export const remoteCommand=/^(?:duo|cycle|sound|voice|graphics|leave|friends|bots|challenge|king|start|ready|seat[0-3]|easy|medium|hard|to(?:5|7|11)|best[135]|join(?:[A-Z]{4}|[0-9]{6}))$/;
+
 export interface StateMessage {
+  setup?:{best:number; code:string; status:string; graphics:string; sound:boolean; voice:string;
+    host?:boolean; full?:boolean; ready?:boolean; busy?:boolean; seats?:string};
   myTeam?:PlayerSlot;
   energyPct?:number;
   impact?:{id:number;shot:ShotType;sweet:boolean};
@@ -156,6 +161,7 @@ export interface ReadyMessage {
 }
 
 export interface MenuActionMessage {
+  command?:string;
   type: 'menu_action';
   playerNumber?: PlayerSlot;
   action: MenuActionType;
@@ -504,6 +510,7 @@ const FEEDBACK_KINDS = new Set<FeedbackKind>(['hit', 'miss', 'fault', 'point']);
 const TIMING_LABELS = new Set<TimingLabel>(['EARLY', 'PERFECT', 'LATE', 'MISS']);
 const PLATFORMS = new Set<PlatformKind>(['android', 'ios', 'desktop']);
 const MENU_ACTIONS = new Set<MenuActionType>([
+  'remote',
   'set_mode',
   'set_ruleset',
   'set_theme',
@@ -862,6 +869,14 @@ export function validateIncomingMessage(
         bestWallRally: Math.floor(raw.bestWallRally),
         players: raw.players,
       };
+      const setup=raw.setup;
+      if(isRecord(setup) && typeof setup.code==='string' && /^(?:[A-Z]{4}|[0-9]{6})?$/.test(setup.code) &&
+          typeof setup.best==='number' && [1,3,5].includes(setup.best)) {
+        const label=(v:unknown)=>typeof v==='string'?v.slice(0,100).replace(/[<>&"']/g,''):'';
+        msg.setup={best:setup.best,code:setup.code,status:label(setup.status),graphics:label(setup.graphics),
+          sound:setup.sound===true,voice:label(setup.voice),host:setup.host===true,full:setup.full===true,
+          ready:setup.ready===true,busy:setup.busy===true,seats:label(setup.seats)};
+      }
       if (raw.winner !== undefined) {
         if (!isPlayerSlot(raw.winner)) return { ok: false, error: 'Invalid winner' };
         msg.winner = raw.winner;
@@ -979,6 +994,10 @@ export function validateIncomingMessage(
         type: 'menu_action',
         action: raw.action as MenuActionType,
       };
+      if(msg.action==='remote'){
+        if(typeof raw.command!=='string'||!remoteCommand.test(raw.command))return {ok:false,error:'Invalid remote control'};
+        msg.command=raw.command;
+      }
       if (raw.playerNumber !== undefined) {
         if (!isPlayerSlot(raw.playerNumber)) return { ok: false, error: 'Invalid playerNumber' };
         msg.playerNumber = raw.playerNumber;

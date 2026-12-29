@@ -49,6 +49,7 @@ export type TimingLabel = 'EARLY' | 'PERFECT' | 'LATE' | 'MISS';
 export type CharacterId = 'jake' | 'marcus' | 'maya' | 'ryan' | 'kai' | 'mira' | 'rowan' | 'nia' | 'axel';
 
 export type MenuActionType =
+  | 'remote'
   | 'set_mode'
   | 'set_ruleset'
   | 'set_theme'

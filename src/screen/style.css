@@ -1683,3 +1683,21 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 .keyboard-guide kbd{display:inline-block;border:1px solid #ffffff40;border-radius:5px;padding:0 5px;margin-top:4px;background:#ffffff0d;color:white}
 .lobby-grid .qr-card .room-code-big{font-size:clamp(23px,2vw,36px);line-height:1.1}
 .lobby-grid .qr-card{overflow:auto}
+
+.screen-hub{width:min(1080px,94vw);margin:auto;max-height:94dvh;overflow:auto;background:#091f2ef5;color:white;border:1px solid #8ad4df38;border-radius:30px;padding:clamp(18px,3.2vw,54px);box-shadow:0 24px 90px #04131eb0}
+.screen-hub header,.screen-hub nav,.screen-selection{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.screen-hub header{justify-content:space-between;padding-bottom:24px;border-bottom:1px solid #ffffff21}
+.screen-hub header strong{font-size:28px;font-weight:900;letter-spacing:-1px}
+.screen-pair{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:5%;padding-top:clamp(24px,4vw,60px)}
+.screen-pair h1{font-size:clamp(38px,5.5vw,82px);line-height:1;margin:16px 0;letter-spacing:-.05em}
+.screen-pair .section-label,.screen-pair aside p{color:#61ffd0}
+.screen-pair p{font-size:clamp(17px,1.6vw,26px);max-width:34ch;color:#c2dcea;line-height:1.45}
+.screen-pair small{font-size:16px;color:#a3c7da;overflow-wrap:anywhere}
+.screen-pair aside,.display-code{text-align:center}
+.display-code img{width:min(32vh,100%,320px);border:10px solid white;border-radius:22px}
+.display-code .room-code-big{font-size:clamp(25px,3vw,44px);margin-top:12px}
+.screen-selection img{width:90px}
+.screen-selection strong{font-size:26px}
+.screen-selection p{margin:4px 0;text-transform:capitalize}
+.court-poster{width:100%;aspect-ratio:1.3;object-fit:cover;border-radius:22px}
+@media(max-width:650px){.screen-pair{display:flex;flex-direction:column;gap:20px}.screen-hub nav{gap:4px}.screen-hub .chip-btn{font-size:12px;padding:8px}}

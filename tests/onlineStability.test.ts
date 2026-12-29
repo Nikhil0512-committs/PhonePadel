@@ -178,3 +178,23 @@ it('recognizes only complete codes and the matching type of invite',()=>{
   expect(pastedCode('https://example.org/?join=abcd',true)).toBeNull();
   expect(pastedCode('unrelated clipboard contents',false)).toBeNull();
 });
+
+describe('paired phone menus',()=>{
+  it('only accepts known commands and complete game codes over the relay',()=>{
+    for(const command of ['joinABCD','join123456','duo','best5','graphics','seat3','ready']){
+      const msg={type:'menu_action',action:'remote',command};
+      expect(validateIncomingMessage(msg)).toMatchObject({ok:true,value:msg});
+    }
+    for(const command of [undefined,'joinA','join1234','seat8','best7','start match','join1234567']){
+      expect(validateIncomingMessage({type:'menu_action',action:'remote',command}).ok).toBe(false);
+    }
+  });
+
+  it('keeps menu and pairing state through message validation',()=>{
+    const setup={best:3,code:'123456',status:'Waiting',sound:true,graphics:'Low',voice:'Captions',
+      host:true,full:false,ready:true,busy:false,seats:'M-WR'};
+    const state={type:'state',phase:'lobby',mode:'online_1v1',difficulty:'medium',players:[],
+      score:{p1:0,p2:0},whoServes:1,serveSide:'right',rallyCount:0,longestRally:0,bestWallRally:0,setup};
+    expect(validateIncomingMessage(state)).toMatchObject({ok:true,value:{setup}});
+  });
+});

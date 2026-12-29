@@ -1,6 +1,4 @@
 import { imageUrl } from '../media.js';
-import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
-import { movementPicker } from '../ui/movement.js';
 import { hideLineup, showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
@@ -37,6 +35,10 @@ export class DoublesClient {
     return {jitter:this.timing.jitter, age:this.lastArrival?performance.now()-this.lastArrival:0,
       buffer:Math.max(0,(this.current?.time??0)-this.renderTime)};
   }
+  get showMenu(){return !this.current || this.current.paused || !!this.current.rules.winner;}
+  phoneDisconnected(){
+    if(!this.showMenu && this.lobby && !(this.lobby.king && this.lobby.me%2))this.action('pause');
+  }
   get inRally() {
     return !!this.current && !this.current.rules.awaitingServe && !this.current.rules.winner;
   }
@@ -55,7 +57,7 @@ export class DoublesClient {
   private paired=false;
   private sceneReady=false;
   private lastPhone='';
-  private invite='';
+
   constructor(private scene:CourtScene,private audio:GameAudio,private root:HTMLElement,
     private settings:Settings, private movement:MovementMode, private changeMovement:(mode:MovementMode)=>void,
     private broadcast:()=>void,private exit:()=>void) {}
@@ -188,6 +190,16 @@ export class DoublesClient {
     this.send({type:'hand',hand});
   }
   swing(swing:SwingEvent) { if(performance.now()>=this.introEnd && this.current && !this.current.paused) this.send({...swing,type:'swing'}); }
+  remote(command:string) {
+    const l=this.lobby;
+    if(command==='leave')return this.action('leave');
+    if(!l && !this.status.endsWith('…') && /^(friends|king|bots|challenge|easy|medium|hard|to5|to7|to11|best[135]|join[0-9]{6})$/.test(command))
+      return this.action(command);
+    if(!l || (this.current && !this.current.rules.winner))return;
+    if(command==='start' && l.me===l.host && l.seats.every(s=>s?.online && s.ready))this.action(command);
+    if(command==='ready' && l.me!==l.host)this.action(command);
+    if(/^seat[0-3]$/.test(command) && !this.current && !l.seats[Number(command.slice(4))])this.action(command);
+  }
   action(type:string) {
     this.audio.unlock();
     const l=this.lobby;
@@ -218,24 +230,14 @@ export class DoublesClient {
     } else if(['friends','bots','king','challenge'].includes(type)) {
       this.connect({type:'create',bots:type==='bots',king:type==='king',challenge:type==='challenge'});
     }
-    else if(type==='join') {
-      const code=this.root.querySelector('input')!.value.trim();
-      if(/^\d{6}$/.test(code)) this.connect({type:'join',code});
-      else {this.status='Enter the six-digit game code.';this.draw();}
-    } else if(type==='copy' && l) {
-      const url=this.invite+'/?doubles='+l.code;
-      void navigator.clipboard?.writeText(url).then(()=>{
-        const btn=this.root.querySelector('[data-action=copy]');
-        if(btn) btn.textContent='Copied!';
-      }).catch(()=>window.prompt('Invite link',url));
-      if(!navigator.clipboard) window.prompt('Invite link',url);
+    else if(/^join[0-9]{6}$/.test(type)) {this.connect({type:'join',code:type.slice(4)});
     } else if(type.startsWith('seat')) this.send({type:'seat',seat:Number(type.slice(4))});
     else if(type==='pause'||type==='resume') this.send({type:'pause'});
     else if(type==='start'||type==='ready') this.send({type});
   }
   private prompt() {
     const f=this.current,l=this.lobby;
-    if(!f || !l) return '2v2 · Use your screen to ready up';
+    if(!f || !l) return '2v2 · Ready up on your phone';
     if(l.king) {
       if(f.rules.winner) return l.seats[f.rules.winner===1?0:2]!.name+' wins';
       if(f.paused) return 'Paused';
@@ -261,6 +263,14 @@ export class DoublesClient {
     msg.doubles=true;
     const l=this.lobby;
     msg.king=l?.king;
+    if(msg.setup){
+      msg.targetScore=l?.target??this.settings.target;
+      msg.difficulty=l?.difficulty??this.settings.difficulty;
+      msg.setup={...msg.setup,code:l?.code??'',best:l?.bestOf??this.settings.bestOf??1,
+        status:this.status,host:!!l && l.me===l.host,ready:l?.seats[l.me]?.ready,
+        busy:this.status.endsWith('…'),full:!!l && l.seats.every(s=>s?.online && s.ready),
+        seats:l?.seats.map((s,i)=>!s?'-':i===l.me?'M':s.ready?'R':'W').join('')};
+    }
     if(l && f){
       if(!l.king || !(l.me%2)) msg.myTeam=team(l.me);
       msg.energyPct=f.energy?.[l.me];
@@ -301,9 +311,11 @@ export class DoublesClient {
     const score=king && f ? l.seats[0]!.name+' '+f.rules.p1+' – '+f.rules.p2+' '+l.seats[2]!.name : f?`Team A &nbsp;${f.rules.p1} &nbsp;–&nbsp; ${f.rules.p2}&nbsp; Team B`:'';
 
     const key=prompt+score+f?.rules.rallyCount+objective+l?.round+Boolean(f?.paused)+(f?.hit?.id??'');
-    if(key!==this.lastPhone) {this.lastPhone=key;this.broadcast();}
+
     const live=l && f && !f.paused && !f.rules.winner && !this.status;
     const view=this.movement+key+this.settings.target+this.settings.bestOf+this.settings.difficulty+this.status+(live?'':JSON.stringify(l)+this.phone+this.paired+!!this.qr);
+    const phoneKey=live?key:view;
+    if(phoneKey!==this.lastPhone) {this.lastPhone=phoneKey;this.broadcast();}
     if(this.viewKey===view) {
       if(live && f.energy) this.energyDisplay.update(f.energy);
       return;
@@ -318,59 +330,26 @@ export class DoublesClient {
           ${rally.meter}
           <section class="duo-energy">${(king?[0,2]:[0,2,1,3]).map(i=>
             `<img class="duo-face" alt="" crossorigin="anonymous" src="${imageUrl(`/portraits/${l.seats[i]!.character}.webp`)}">`+energyBar(i,king?(i===0?'A':'B'):seatLabel(i))).join('')}</section></div>
-        <div class="duo-pause">${king && l.me%2?button('leave','Leave queue'):button('pause','Pause')}</div>`;
+        `;
       this.energyDisplay.bind(this.root);
       this.energyDisplay.update(f.energy ?? []);
       return;
     }
-    const pairing=`<div class="duo-pair">${this.qr&&!this.paired?`<img width="104" height="104" src="${this.qr}" alt="Pair phone">`:''}
-      <div>${this.paired?'Phone paired':'Scan with your camera to swing · Phone code '+this.phone}<br>Keyboard · Space to swing, A/D to aim${this.movement==='assisted'?' · W/S to move':''}</div></div>`;
-    const busy=this.status.endsWith('…');
-    let body='';
-    if(!l) body=`<h2>Play with friends</h2>
-      <div class="duo-row duo-level">4 friends · ${[1,3,5].map(n=>`<button data-action="best${n}" aria-pressed="${n===(this.settings.bestOf??1)}">${n===1?'Single game':'Best of '+n}</button>`).join('')}</div>
-      <div class="duo-row duo-level">Doubles to ${[...new Set([5,7,11,this.settings.target])].map(n=>`<button data-action="to${n}" aria-pressed="${n===this.settings.target}">${n}</button>`).join('')}</div>
-      <div class="duo-grid game-picks">
-        <button data-action="friends" ${busy?'disabled':''}>Doubles<small>2 vs 2 · To ${this.settings.target} · ${(this.settings.bestOf??1)>1?'Best of '+this.settings.bestOf:'Single game'}</small></button>
-        <button data-action="king" ${busy?'disabled':''}>King of the Court<small>4 friends · Winner stays · First to 3 crowns</small></button>
-        <button data-action="bots" ${busy?'disabled':''}>2 friends vs 2 bots<small>One match · ${this.settings.difficulty} · To ${this.settings.target}</small></button>
-        <button data-action="challenge" ${busy?'disabled':''}>Co-op challenges<small>2 friends · 3 stages · Unlock Solar Flare</small></button>
-      </div>
-      <div class="duo-row duo-level">Bot match ${['easy','medium','hard'].map(level=>
-        `<button data-action="${level}" aria-pressed="${level===this.settings.difficulty}" ${busy?'disabled':''}>${level}</button>`).join('')}</div>
-      <div class="duo-row"><input inputmode="numeric" maxlength="6" placeholder="Game code" aria-label="Game code"><button data-paste-code>Paste</button>${button('join','Join game',busy)}</div>
-      <small>Open a separate screen per player. Sign in separately for XP and rewards.</small>`;
-    else {
-      const host=l.me===l.host, full=l.seats.every(s=>s?.online && s.ready);
-      const seats=l.seats.map((s,i)=>`<div class="duo-seat ${i===l.me?'mine':''}">${s?`<img class="team-portrait" alt="${s.character}" crossorigin="anonymous" src="${imageUrl(`/portraits/${s.character}.webp`)}">`:''}<b>${king?['Court A','Next','Court B','Queue 2'][i]:seatLabel(i)} &nbsp; ${s?.name??'Open'}${king && s?' · ♛ '+l.crowns![i]:''}</b>
-        <div>${!s?(f?'Invite a friend':button('seat'+i,'Take seat')): (i===l.me?'You · ':'')+(!s.online?'Reconnecting':i===l.host?'Host':s.ready?'Ready':'Waiting')}</div></div>`);
-      const missing=l.seats.some((s,i)=>!(king && i%2) && !s?.online);
-      const next=stage ? !l.cleared?'Retry stage':l.stage===2?'Play again':'Next stage'
-        :king?crownDone?'New tournament':'Rotate players':best>1?done?'New series':'Next game':'Rematch';
-      const result=!won?'':stage?l.cleared?l.stage===2?(l.reward?'Solar Flare unlocked!':'All stages cleared!'):'Stage cleared':'Challenge missed'
-        :king?crownDone?'King of the Court crowned!':'Winner stays · '+(l.seats[1]?.name??'Next challenger')+' plays next'
-        :done?'Team '+(series[0]>series[1]?'A':'B')+' wins the series':'';
-      body=`<h2>${f?prompt:'Game '+l.code}</h2>
-        ${f?`<b>${score}</b> · Best rally ${f.rules.longestRally}`:button('copy','Copy invite link')}
-        ${objective?'<div class="objective">'+objective+'</div>':''}
-        ${result?'<strong>'+result+'</strong>':''}
-        <p>${king?'Singles · Winner stays':l.bots?'Co-op · '+l.difficulty+' bots':'Friends · 2v2'} · To ${l.target}, win by 2 · ${king && l.me%2?'Watching · No XP':!l.ranked?'Practice · no XP':!f?.rules.winner?'XP enabled':l.reward===undefined?'Saving…':l.reward?'+'+l.reward+' XP':'Save failed'}</p>
-        ${won?button('analysis','Match analysis &amp; heatmaps'):''}
-        <div class="duo-grid">${seats.join('')}</div>
-        ${f && l.seats.some(s=>!s)?button('copy','Invite replacement · '+l.code):''}
-        ${missing?'<p>Rejoin with game code '+l.code+' within 10 minutes. Completed rounds are kept.</p>':''}
-        ${f?.paused && !f.rules.winner?(king && l.me%2?'Waiting for players':button('resume',missing?'Waiting for reconnect':'Resume',missing)):
-          host?button('start',full?(f?next:'Start game'):'Waiting for players',!full):button('ready',l.seats[l.me]?.ready?'Cancel ready':f?'Ready · '+next:'Ready')}
-        <p>${king?'Two play, two watch. The winner stays and the next challenger serves.':stage?'Win and meet the goal to advance. Clear all three stages while signed in for Solar Flare.':'Follow your ring. Only the serving team scores.'}</p>`;
-    }
-    const restore=rememberCode(this.root.querySelector<HTMLInputElement>('input'));
-    this.root.innerHTML=`<div class="duo-bg"><section class="duo-panel"><div class="lobby-head"><strong>${l?title:'ONLINE'}</strong>${ruleButton}</div>
-      ${body}${f?.paused?'<button data-network>Network stats · N</button>':''}<div role="status">${this.status}</div>${pairing}${!f||f.paused?movementPicker(this.movement)+this.scene.graphicsPicker:''}${button('leave',l?'Leave room':'Back')}</section></div>`;
-    const input=this.root.querySelector<HTMLInputElement>('input');
-    if(input) {restore(input);bindRoomCode(input,true,()=>{});}
+    const pairing=this.paired?'Choose your next action on your phone.':
+      `<div class="duo-pair"><img width="150" src="${this.qr}" alt="Pair phone">Scan to connect · ${this.phone}</div>`;
+    const seats=l?.seats.map((s,i)=>`<div class="duo-seat ${i===l.me?'mine':''}">
+      <b>${king?['Court A','Next','Court B','Queue 2'][i]:seatLabel(i)} · ${s?.name??'Open'}</b>
+      <div>${!s?'Waiting':!s.online?'Reconnecting':i===l.host?'Host':s.ready?'Ready':'Choosing'}</div></div>`).join('')??'';
+    const body=`<h2>${f?prompt:l?'Game '+l.code:'Play with friends'}</h2>
+      ${score} ${objective} ${done?'Series complete':crownDone?'Tournament complete':''}
+      ${l?`<p>${l.bots?'Co-op':'Friends'} · To ${l.target} · ${l.reward?'+'+l.reward+' XP':l.ranked?'Ranked':'Practice'}</p>`:''}
+      <div class="duo-grid">${seats}</div>
+      ${won?button('analysis','Match analysis &amp; heatmaps'):''}`;
+    this.root.innerHTML=`<div class="duo-bg"><section class="duo-panel"><div class="lobby-head"><strong>${title}</strong>${ruleButton}</div>
+      ${body}<div role="status">${this.status}</div>${pairing}</section></div>`;
   }
-  update(dt:number,dir:number,qr:string,phone:string,paired:boolean,invite:string) {
-    this.invite=invite || location.origin;
+  update(dt:number,dir:number,qr:string,phone:string,paired:boolean,_invite:string) {
+
     if(this.qr!==qr || this.phone!==phone || this.paired!==paired) {
       this.qr=qr;this.phone=phone;this.paired=paired;this.draw();
     }

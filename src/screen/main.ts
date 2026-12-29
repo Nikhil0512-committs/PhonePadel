@@ -1,12 +1,11 @@
 import { Footwork } from '../shared/footwork.js';
 import { imageUrl } from '../media.js';
 import { configureTurn } from '../shared/turn.client.js';
-import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
-import { movementPicker } from '../ui/movement.js';
+
 import { remainingIntro, introDurationMs } from '../shared/gameIntro.js';
 import { hideLineup, showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
-import { Stamina, capacity, passives } from '../shared/stamina.js';
+import { Stamina } from '../shared/stamina.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { previousCpu, previousRival } from './profile.js';
 import type { Encounter } from './commentary.js';
@@ -189,7 +188,6 @@ export class PhonePadelScreenApp {
   private guestReady = false;
   private guestHostConnected = false;
   private guestJoinError = '';
-  private guestJoinInput = '';
   private guestLocalReady = false;
   private onlineEventSeq = 1;
   private onlineSnapSeq = 1;
@@ -210,7 +208,6 @@ export class PhonePadelScreenApp {
   private guestServeSide: CourtSide = 'right';
   private guestHostStats: OnlinePeerStats | null = null;
   private guestBanner = '';
-  private inviteCopied = false;
   private loadingArenaTheme: CourtTheme | null = null;
   private arenaLoadError = '';
 
@@ -439,7 +436,6 @@ export class PhonePadelScreenApp {
     // Auto-join Online 1v1 if opened from a shared ?join=XXXX invite link
     const urlJoin = new URLSearchParams(window.location.search).get('join')?.trim().toUpperCase();
     if (urlJoin && /^[A-Z]{4}$/.test(urlJoin)) {
-      this.guestJoinInput = urlJoin;
       this.joinOnlineMatch(urlJoin);
     }
 
@@ -533,13 +529,8 @@ export class PhonePadelScreenApp {
     });
   }
 
-  private getInviteUrl(): string {
-    if (!this.roomCode) return '';
-    const base =
-      this.serverInfo?.publicUrl ||
-      (window.location.protocol === 'https:' ? window.location.origin : this.serverInfo?.origin) ||
-      window.location.origin;
-    return `${base.replace(/\/+$/, '')}/?join=${this.roomCode}`;
+  private pairCard(){
+    return `<aside class="display-code">${this.qrDataUrl?`<img src="${this.qrDataUrl}" alt="Pair your phone">`:'Connecting…'}<div class="room-code-big">${this.roomCode}</div></aside>`;
   }
 
   private getPeerBadgeInfo(): { text: string; isP2p: boolean } {
@@ -601,6 +592,7 @@ export class PhonePadelScreenApp {
           break;
         case 'error':
           this.guestJoinError = msg.message;
+          this.broadcastState();
           this.overlayDirty = true;
           break;
       }
@@ -787,6 +779,10 @@ export class PhonePadelScreenApp {
 
       case 'player_disconnected':
         this.players = msg.players;
+        if(msg.playerNumber===1){
+          this.doubles?.phoneDisconnected();
+          if(this.phase==='tutorial'||this.phase==='test_lab')this.handleMenuAction(1,'quit');
+        }
         this.rtcHub.closePeer(msg.playerNumber);
         if (msg.playerNumber === 1) {
           this.phoneMoveDir = 0;
@@ -803,6 +799,8 @@ export class PhonePadelScreenApp {
           this.phaseBeforePause = this.phase;
           this.phase = 'paused';
           this.pausedByDisconnect = true;
+          if(this.isOnlineGuest)this.peerLink?.send({type:'guest_action',action:'pause'});
+          else if(this.mode==='online_1v1')this.sendHostState();
           this.broadcastState('Player 1 disconnected — scan QR to rejoin');
         }
         this.overlayDirty = true;
@@ -944,6 +942,10 @@ export class PhonePadelScreenApp {
         break;
 
       case 'menu_action':
+        if(msg.action==='remote'){
+          if((msg.playerNumber??1)===1 && msg.command)this.remoteOption(msg.command);
+          break;
+        }
         this.handleMenuAction(
           msg.playerNumber ?? 1,
           msg.action,
@@ -1300,6 +1302,29 @@ export class PhonePadelScreenApp {
     };
   }
 
+  private remoteOption(command:string) {
+    const setup=this.phase==='lobby'||this.phase==='setup';
+    if(command==='sound')this.audio.toggleMute();
+    else if(command==='voice')this.audio.toggleCommentary();
+    else if(command==='graphics' && (setup||this.phase==='paused') && (!this.doubles || this.doubles.showMenu))this.courtScene.nextGraphics();
+    else if(this.doubles)this.doubles.remote(command);
+    else if(setup && !this.isOnlineGuest){
+      if(command==='duo')this.openDoubles();
+      else if(command==='cycle' && this.mode==='match')this.cycleRivalCharacter();
+      else if(this.mode==='online_1v1'){
+        if(/^join[A-Z]{4}$/.test(command) && command.slice(4)!==this.roomCode && !this.guestConnected)
+          this.joinOnlineMatch(command.slice(4));
+        if(/^best[135]$/.test(command)){
+          this.guestReady=false;
+          this.bestOf=formatOf(Number(command.slice(4)));
+          this.sendHostState();
+        }
+      }
+    }
+    this.overlayDirty=true;
+    this.broadcastState();
+  }
+
   private handleMenuAction(
     playerNumber: PlayerSlot,
     action: string,
@@ -1319,6 +1344,7 @@ export class PhonePadelScreenApp {
     const isHost = playerNumber === 1;
     if(action==='start' && this.isOnlineGuest && isHost && this.phase==='lobby'){
       this.guestLocalReady=!this.guestLocalReady;
+      this.broadcastState();
       this.sendGuestReadyState();
       this.overlayDirty=true;
       return;
@@ -1380,6 +1406,7 @@ export class PhonePadelScreenApp {
     switch (action) {
       case 'set_mode':
         if (mode) {
+          if(this.guestConnected && mode!=='online_1v1')return;
           this.mode = mode;
           this.courtScene.setMode(mode === 'wall_rally' ? 'wall_rally' : 'match');
           if (mode === 'online_1v1') {
@@ -1446,7 +1473,13 @@ export class PhonePadelScreenApp {
         if (this.phase === 'tutorial') this.selectTutorialLesson(this.tutorialIndex - 1);
         break;
       case 'tutorial_next':
-        if (this.phase === 'tutorial') this.selectTutorialLesson(this.tutorialIndex + 1);
+        if (this.phase === 'tutorial') {
+          if(this.tutorialIndex===TUTORIAL_LESSONS.length-1){
+            this.courtScene.setKitchenHighlight(false);
+            this.courtScene.clearTrajectoryArc();
+            this.startSelectedMode();
+          } else this.selectTutorialLesson(this.tutorialIndex + 1);
+        }
         break;
       case 'tutorial_try':
         if (this.phase === 'tutorial') this.toggleTutorialPractice(!this.tutorialPracticing);
@@ -1541,57 +1574,6 @@ export class PhonePadelScreenApp {
         return;
       }
       this.keysDown.add(ev.code);
-      if(this.doubles && (ev.code==='KeyP'||ev.code==='Escape')) {
-        this.doubles.action('pause');
-        return;
-      }
-
-      if (ev.code === 'KeyP' || ev.code === 'Escape') {
-        if (this.isOnlineGuest) {
-          if (this.phase === 'match') {
-            this.peerLink?.send({ type: 'guest_action', action: 'pause' });
-          } else if (this.phase === 'paused') {
-            this.peerLink?.send({ type: 'guest_action', action: 'resume' });
-          }
-          return;
-        }
-        if (this.phase === 'tutorial') {
-          this.guestReady=this.p1Ready=false;
-          this.phase = 'lobby';
-          this.ball.active = false;
-          this.courtScene.setKitchenHighlight(false);
-          this.courtScene.clearTrajectoryArc();
-          this.broadcastState();
-          this.overlayDirty = true;
-          this.hudStateDirty = true;
-          return;
-        }
-        if (this.phase === 'match' || this.phase === 'wall_rally') {
-          this.phaseBeforePause = this.phase;
-          this.phase = 'paused';
-          this.pausedByDisconnect = false;
-          this.broadcastState();
-          if (this.mode === 'online_1v1') this.sendHostState();
-          this.overlayDirty = true;
-        } else if (this.phase === 'paused') {
-          this.phase = this.phaseBeforePause;
-          this.pausedByDisconnect = false;
-          this.broadcastState();
-          if (this.mode === 'online_1v1') this.sendHostState();
-          this.overlayDirty = true;
-        }
-        return;
-      }
-
-      if (ev.code === 'ArrowLeft' && this.phase === 'tutorial' && !this.tutorialPracticing) {
-        this.selectTutorialLesson(this.tutorialIndex - 1);
-        return;
-      }
-      if (ev.code === 'ArrowRight' && this.phase === 'tutorial' && !this.tutorialPracticing) {
-        this.selectTutorialLesson(this.tutorialIndex + 1);
-        return;
-      }
-
       if (ev.code === 'KeyF' && (this.phase === 'match' || this.phase === 'wall_rally')) {
         this.toggleArmSuper();
         return;
@@ -2425,7 +2407,7 @@ export class PhonePadelScreenApp {
     this.tutorialPracticing = false;
     this.tutorialNailedTimerMs = 0;
     this.tutorialShotPending = null;
-    this.tutorialFeedbackText = 'Watch the 3D arc & bounce, then click "Try It!" to practice.';
+    this.tutorialFeedbackText = 'Watch the bounce, then tap Try It on your phone.';
     this.tutorialFeedbackKind = 'info';
     this.faultBanner = '';
     this.shotPopupText = '';
@@ -3405,6 +3387,10 @@ export class PhonePadelScreenApp {
       tutorial: this.getTutorialSyncInfo(),
       players: this.players,
     };
+    if(this.phase!=='match' && this.phase!=='wall_rally' && (!this.doubles || this.doubles.showMenu))
+      msg.setup={code:isGuest?this.onlineHostCode:this.roomCode,best:this.bestOf,
+        status:this.guestJoinError || (isGuest&&!this.guestHostConnected?'Waiting for host':this.guestBanner),graphics:this.courtScene.graphicsMode,sound:!this.audio.isMuted(),
+        voice:this.audio.commentaryLabel,busy:!!this.guestConnected};
     this.doubles?.phoneState(msg);
     let needsWs = false;
     for (const p of this.players) {
@@ -4329,25 +4315,11 @@ export class PhonePadelScreenApp {
                 : `<div style="margin-top:6px;font-size:0.8rem;color:#9ac0d6">Swing your phone (or press Space + Arrows) to test Left / Center / Right!</div>`
             }
           </div>
-          <div class="hud-actions">
-            <button type="button" class="chip-btn" id="lab-feed">🎾 Feed Ball</button>
-            <button type="button" class="chip-btn" id="lab-exit">✕ Exit Lab</button>
-          </div>
         </div>
         <div class="center-banner-wrap">
           ${this.shotPopupText ? `<div class="shot-popup ${this.shotPopupClass}">${this.shotPopupText}</div>` : ''}
         </div>
       `;
-      this.hudRoot.querySelector('#lab-feed')?.addEventListener('click', () => this.feedTestLabBall());
-      this.hudRoot.querySelector('#lab-exit')?.addEventListener('click', () => {
-        this.guestReady=this.p1Ready=false;
-        this.phase = 'lobby';
-        this.ball.active = false;
-        this.courtScene.clearTrajectoryArc();
-        this.broadcastState();
-        this.overlayDirty = true;
-        this.hudStateDirty = true;
-      });
       return;
     }
 
@@ -4422,14 +4394,12 @@ export class PhonePadelScreenApp {
           ${linkInfo.text ? `<span class="chip-btn" style="cursor:default;color:${linkInfo.isP2p ? '#38e29d' : '#ffd34e'};border-color:${linkInfo.isP2p ? 'rgba(56,226,157,0.5)' : 'rgba(255,211,78,0.5)'}" title="Your Phone Link">📱 ${linkInfo.text}</span>` : ''}
           ${
             !isWall
-              ? `<div class="super-meter ${superReady ? 'ready' : ''} ${mySuperArmed ? 'armed' : ''}" id="btn-super" role="button" tabindex="0">
-                  <div class="super-label">${mySuperArmed ? `⚡ ARMED: ${myChar.superName}` : superReady ? `⚡ SUPER READY (F)` : `SUPER ${Math.round(mySuper)}%`}</div>
+              ? `<div class="super-meter ${superReady ? 'ready' : ''} ${mySuperArmed ? 'armed' : ''}">
+                  <div class="super-label">${mySuperArmed ? `⚡ ARMED: ${myChar.superName}` : superReady ? `⚡ SUPER READY` : `SUPER ${Math.round(mySuper)}%`}</div>
                   <div class="super-track"><div class="super-fill" style="width:${Math.round(mySuper)}%;background:${superReady ? myChar.accentColor : '#ffd34e'}"></div></div>
                 </div>`
               : ''
           }
-          <button type="button" class="chip-btn" id="btn-mute">${this.audio.isMuted() ? '🔇 Muted' : '🔊 Sound'}</button>
-          <button type="button" class="chip-btn" id="btn-pause">⏸ Pause</button>
         </div>
       </div>
 
@@ -4445,7 +4415,7 @@ export class PhonePadelScreenApp {
         ${this.lastCalloutText && this.audio.captionsEnabled
           ? '<div class="callout-pill"></div>'
           : showServePrompt && !this.players.some(p => p.connected)
-            ? '<div class="keys-hint">Space to swing · R power drive · A/D aim · P pause</div>' : ''}
+            ? '<div class="keys-hint">Space to swing · R power drive · A/D aim</div>' : ''}
 
       </div>
     `;
@@ -4453,27 +4423,6 @@ export class PhonePadelScreenApp {
     const caption = this.hudRoot.querySelector('.callout-pill');
     if (caption) caption.textContent = this.lastCalloutText;
 
-    this.hudRoot.querySelector('#btn-super')?.addEventListener('click', () => {
-      this.toggleArmSuper();
-    });
-    this.hudRoot.querySelector('#btn-mute')?.addEventListener('click', () => {
-      this.audio.toggleMute();
-      this.hudStateDirty = true;
-    });
-    this.hudRoot.querySelector('#btn-pause')?.addEventListener('click', () => {
-      if (this.isOnlineGuest) {
-        this.peerLink?.send({ type: 'guest_action', action: 'pause' });
-        return;
-      }
-      if (this.phase === 'match' || this.phase === 'wall_rally') {
-        this.phaseBeforePause = this.phase;
-        this.phase = 'paused';
-        this.pausedByDisconnect = false;
-        this.broadcastState();
-        if (this.mode === 'online_1v1') this.sendHostState();
-        this.overlayDirty = true;
-      }
-    });
   }
 
   private renderOverlay(): void {
@@ -4492,14 +4441,13 @@ export class PhonePadelScreenApp {
             : this.tutorialCompleted.has(idx)
               ? 'done'
               : '';
-        return `<button type="button" class="tutorial-dot ${cls}" data-idx="${idx}" title="${l.title}" aria-label="${l.title}"></button>`;
+        return `<span class="tutorial-dot ${cls}" aria-label="${l.title}"></span>`;
       }).join('');
 
       this.overlayRoot.innerHTML = `
         <div class="tutorial-overlay">
           <div class="tutorial-topbar">
             <div class="tutorial-dots interactive">${dots}</div>
-            <button type="button" class="chip-btn" id="tut-exit">Skip to Lobby ✕</button>
           </div>
 
           <div class="tutorial-card">
@@ -4534,521 +4482,48 @@ export class PhonePadelScreenApp {
               }
             </div>
 
-            <div class="tut-nav">
-              <button type="button" class="btn btn-outline" id="tut-prev" style="padding:12px 16px;font-size:0.98rem">← Prev</button>
-              <button type="button" class="btn ${this.tutorialPracticing ? 'btn-sun' : 'btn-primary'}" id="tut-try" style="padding:12px 14px;font-size:0.98rem">
-                ${this.tutorialPracticing ? 'Watch Demo' : 'Try It!'}
-              </button>
-              <button type="button" class="btn btn-outline" id="tut-next" style="padding:12px 16px;font-size:0.98rem">
-                ${this.tutorialIndex === TUTORIAL_LESSONS.length - 1 ? 'Play! →' : 'Next →'}
-              </button>
-            </div>
           </div>
-
-          <div style="display:flex;justify-content:center">
-            <div class="keys-hint">Arrows ← / → switch lessons · Space / phone swing to practice · Esc exits</div>
-          </div>
+          <div class="keys-hint">Choose a lesson or try a swing from your phone.</div>
         </div>
         ${this.tutorialNailedTimerMs > 0 ? `<div class="tut-nailed">NAILED IT! ✓</div>` : ''}
       `;
 
-      this.overlayRoot.querySelectorAll('.tutorial-dot').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = Number((btn as HTMLElement).dataset.idx ?? 0);
-          this.selectTutorialLesson(idx);
-        });
-      });
-      this.overlayRoot.querySelector('#tut-prev')?.addEventListener('click', () => {
-        this.selectTutorialLesson(this.tutorialIndex - 1);
-      });
-      this.overlayRoot.querySelector('#tut-next')?.addEventListener('click', () => {
-        if (this.tutorialIndex === TUTORIAL_LESSONS.length - 1) {
-          this.courtScene.setKitchenHighlight(false);
-          this.courtScene.clearTrajectoryArc();
-          this.startSelectedMode();
-        } else {
-          this.selectTutorialLesson(this.tutorialIndex + 1);
-        }
-      });
-      this.overlayRoot.querySelector('#tut-try')?.addEventListener('click', () => {
-        this.toggleTutorialPractice(!this.tutorialPracticing);
-      });
-      this.overlayRoot.querySelector('#tut-exit')?.addEventListener('click', () => {
-        this.guestReady=this.p1Ready=false;
-        this.phase = 'lobby';
-        this.ball.active = false;
-        this.courtScene.setKitchenHighlight(false);
-        this.courtScene.clearTrajectoryArc();
-        this.courtScene.setRuleset(this.ruleset);
-        this.broadcastState();
-        this.overlayDirty = true;
-        this.hudStateDirty = true;
-      });
       return;
     }
 
     if (this.phase === 'lobby' || this.phase === 'setup') {
       const p1 = this.players.find((p) => p.slot === 1);
-      const isHttps = this.controllerUrl.startsWith('https://');
-      const phoneLink = this.getLinkBadgeInfo();
-      const myChar = this.getCharProfile(this.playerCharacter);
-      const rivalChar = this.getCharProfile(this.cpuCharacter);
-      const allThemes: CourtTheme[] = ['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline'];
-
-      const qrBlock = this.qrDataUrl
-        ? `<div class="qr-box lobby-qr-box"><img src="${this.qrDataUrl}" alt="Join room ${this.roomCode}" /></div>`
-        : `<div class="qr-box lobby-qr-box" style="width:212px;height:212px;display:flex;align-items:center;justify-content:center;color:#0a2030;font-weight:800">Connecting...</div>`;
-
-      const phoneGuide=p1?.connected ? `
-        <div class="paired-badge">✓</div>
-        <strong>${p1.ready?'Paddle ready':'Phone connected'}</strong>
-        <p class="setup-phone">${p1.ready?'Watch the court. The glowing arrow marks the next hitter.':'On your phone, allow motion and set your grip, or choose tap controls.'}</p>
-        <small data-phone-status>${phoneLink.text || 'Connected'}</small>` : `
-        <strong>Swing your phone to hit</strong>
-        ${qrBlock}
-        <div class="room-code-big">${this.roomCode || '----'}</div>
-        <ol class="pair-steps"><li>Scan with your phone camera.</li>
-        <li>Open the link and tap Connect.</li>
-        <li>Allow motion and set your grip.</li></ol>
-        <details class="pair-help"><summary>Can’t scan?</summary>Open <b>${location.host}/controller</b> on your phone and enter the four letters above.</details>`;
-      const keyboardGuide='<div class="keyboard-guide">Or use the keyboard<br><kbd>Space</kbd> Swing &nbsp; <kbd>A</kbd> <kbd>D</kbd> Aim</div>';
-      const charStripHtml = GAME_CONFIG.characters
-        .map(
-          (c) => `
-            <button type="button" class="char-chip ${this.playerCharacter === c.id ? 'selected' : ''}" data-char="${c.id}" ${xp() < unlockXP[c.id] ? 'disabled' : ''} style="--char-color:${c.accentColor}" title="${c.name} — ${passives[c.id]}${xp()<unlockXP[c.id]?' · '+(unlockXP[c.id]-xp())+' XP to unlock':''}">
-              <img class="player-portrait" alt="" width="88" height="76" crossorigin="anonymous" src="${imageUrl(`/portraits/${c.id}.webp`)}">
-              <span class="name">${c.name}</span><span class="endurance">Energy ${capacity[c.id]}</span>${xp() < unlockXP[c.id] ? `<span class="lock-level">${unlockXP[c.id]-xp()} XP left</span>` : ''}
-            </button>`,
-        )
-        .join('');
-
-      if (this.isOnlineGuest) {
-        const peerInfo = this.getPeerBadgeInfo();
-        this.overlayRoot.innerHTML = `
-          <div class="overlay-backdrop">
-            <div class="lobby-grid">
-              <div class="panel-card">
-                <div class="lobby-head">
-                  <div>
-                    <h1 class="logo-title">Online 1v1</h1><button class="profile-link" data-account>${accountLabel()}</button>
-                    <p class="subtitle">Room <strong style="color:#56c6ff">${this.onlineHostCode}</strong> · Player 2 · ${this.bestOf===1?'Single game':'Best of '+this.bestOf}</p>
-                  </div>
-                  <span class="lobby-pill ${peerInfo.isP2p ? 'live' : ''}">${this.guestHostConnected ? `<span data-peer-status>${peerInfo.text || 'Linking…'}</span>` : 'Waiting…'}</span>
-                </div>
-
-                <div class="lobby-head"><div class="section-label">Your character</div>${unlockHint(xp())}${ruleButton}</div>
-                <div class="char-strip">${charStripHtml}</div>
-                <div class="passive-hint">Passive · ${passives[myChar.id]}</div>
-                <div class="char-summary-bar">
-                  <span><strong>${myChar.name}</strong> · ${myChar.styleTag} · P${myChar.displayStats.pwr} S${myChar.displayStats.spd} SPN${myChar.displayStats.spn}</span>
-                  <span style="color:#ffd34e;font-weight:800">⚡ ${myChar.superName}</span>
-                </div>
-
-                <div class="quick-opts">
-                  ${movementPicker(this.p2MovementMode,'tv')}
-                  <span class="lobby-pill">vs ${rivalChar.name} · ${GAME_CONFIG.themes[this.theme].label} · To ${this.targetScore}</span>
-                </div>
-
-                ${this.guestJoinError ? `<div class="warn-pill">${this.guestJoinError}</div>` : ''}
-                ${this.guestBanner ? `<div class="warn-pill">${this.guestBanner}</div>` : ''}
-
-                <div class="row-2" style="margin-top:auto">
-                  <button type="button" class="btn ${this.guestLocalReady ? 'btn-sun' : 'btn-primary'}" id="guest-ready-btn">
-                    ${this.guestLocalReady ? '✓ Ready! Waiting for Host' : 'Mark Ready'}
-                  </button>
-                  <button type="button" class="btn btn-outline" id="guest-leave-btn">Leave 1v1</button>
-                </div>
-              </div>
-
-              <div class="panel-card qr-card">
-                <div class="section-label">Your paddle · Optional</div>
-                ${phoneGuide}${keyboardGuide}
-              </div>
+      const hero=this.getCharProfile(this.playerCharacter);
+      const linked=p1?.connected;
+      const ready=linked && p1.ready;
+      const title=this.mode==='online_1v1'?'Online 1v1':this.mode==='wall_rally'?'Wall practice':'Vs AI';
+      this.overlayRoot.innerHTML=`
+        <div class="overlay-backdrop"><section class="screen-hub">
+          <header><strong>${GAME_CONFIG.appName}</strong><nav>
+            <button class="chip-btn" data-account>${accountLabel()}</button>
+            <button class="chip-btn" data-rivals>${friendsLabel()}</button>
+            <button class="chip-btn" data-customize>Customize</button>${ruleButton}
+          </nav></header>
+          <div class="screen-pair">
+            <div><span class="section-label">${ready?'Paddle ready':linked?'Phone connected':'Your phone is your paddle'}</span>
+            <h1>${ready?title:linked?'Set up your grip':'Scan to play'}</h1>
+            <p>${ready?'Choose your game and start from your phone.':linked?'Allow motion on your phone and hold it steady, or choose tap controls.':'Scan the QR code with your camera. Open the link and tap Connect.'}</p>
+            ${ready?`<div class="screen-selection"><img src="${imageUrl('/portraits/'+hero.id+'.webp')}" alt=""><div><strong>${hero.name}</strong>
+            <p>${GAME_CONFIG.themes[this.theme].label} · ${this.mode==='match'?this.difficulty+' · ':''}${this.mode==='wall_rally'?'Practice':'To '+this.targetScore}</p></div></div>`:
+            `<small>Or open ${location.host}/controller and enter the code.</small>`}
+            ${this.mode==='online_1v1'?`<p>Match ${this.isOnlineGuest?this.onlineHostCode:this.roomCode} · ${this.isOnlineGuest?this.guestLocalReady?'Ready':'Guest':this.guestReady?'Friend ready':this.guestConnected?'Friend connected':'Waiting for friend'}</p>`:''}
+            <small data-pair-error></small>
             </div>
-          </div>
-        `;
-        this.overlayRoot.querySelectorAll('[data-char]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const charId = (btn as HTMLElement).dataset.char as CharacterId | undefined;
-            if (charId) this.setPlayerCharacter(charId);
-          });
-        });
-        this.overlayRoot.querySelector('#move-auto')?.addEventListener('click', () => this.setMovementMode('auto'));
-        this.overlayRoot.querySelector('#move-assisted')?.addEventListener('click', () => this.setMovementMode('assisted'));
-        this.overlayRoot.querySelector('#guest-ready-btn')?.addEventListener('click', () => {
-          this.guestLocalReady = !this.guestLocalReady;
-          this.sendGuestReadyState();
-          this.overlayDirty = true;
-        });
-        this.overlayRoot.querySelector('#guest-leave-btn')?.addEventListener('click', () => this.leaveOnlineMatch());
-        return;
-      }
-
-      const peerInfo = this.getPeerBadgeInfo();
-      const inviteUrl = this.getInviteUrl();
-      const previous = this.overlayRoot.querySelector<HTMLElement>('.setup-panel');
-      const rosterOffset=previous?.querySelector('.char-strip')?.scrollLeft ?? 0;
-      const lastPick=previous?.querySelector<HTMLElement>('.char-chip.selected')?.dataset.char;
-      const expanded = previous?.querySelector('details[open]');
-      const scroll = previous?.scrollTop ?? 0;
-      const sensors = this.overlayRoot.querySelector('.lobby-details[open]');
-      const pairingOpen=this.overlayRoot.querySelector('.pair-again[open]');
-      const restoreCode=rememberCode(previous?.querySelector<HTMLInputElement>('#join-code-input')??null);
-
-      this.overlayRoot.innerHTML = `
-        <div class="overlay-backdrop">
-          <div class="lobby-grid">
-            <div class="panel-card setup-panel">
-              <div class="lobby-head">
-                <div>
-                  <h1 class="logo-title">${GAME_CONFIG.appName}</h1>
-                  <button class="profile-link" data-account>${accountLabel()}</button>
-                </div>
-                <div class="player-nav"><button class="chip-btn" data-rivals>${friendsLabel()}</button>
-                <button class="chip-btn" data-customize>Customize</button>${ruleButton}</div>
-              </div>
-
-              <div class="setup-guide">${this.mode==='online_1v1'?'Invite a friend or enter their code below. Each player uses their own screen.':this.mode==='wall_rally'?'Practise solo against a wall. Try to keep the ball in play.':'Start a match with the defaults or choose a player below.'}</div>
-              <div class="mode-tabs">
-                <button type="button" class="mode-tab ${this.mode === 'match' ? 'active' : ''}" id="pick-match">Vs AI</button>
-                <button type="button" class="mode-tab ${this.mode === 'online_1v1' ? 'active' : ''}" id="pick-online">Online 1v1</button>
-                <button type="button" class="mode-tab" id="pick-doubles" ${this.guestConnected?'disabled':''}>2v2 &amp; King</button>
-                <button type="button" class="mode-tab ${this.mode === 'wall_rally' ? 'active' : ''}" id="pick-wall">Wall Rally</button>
-              </div>
-
-              <div>
-                <div class="roster-title">
-                  <span class="section-label">Character</span>
-                  ${unlockHint(xp())}
-                </div>
-                <div class="lineup">
-                  <button class="roster-prev" aria-label="Previous characters">‹</button>
-                  <div class="char-strip">${charStripHtml}</div>
-                  <button class="roster-next" aria-label="More characters">›</button>
-                </div>
-                <div class="passive-hint">Passive · ${passives[myChar.id]}</div>
-                <div class="char-summary-bar" style="margin-top:6px">
-                  <span><strong style="color:${myChar.accentColor}">${myChar.name}</strong> · ${myChar.styleTag} · <span style="color:#ffd34e;font-weight:800">${myChar.superName}</span></span>
-                  ${this.mode === 'match' ? `<button type="button" class="seg-btn" id="btn-cycle-rival" style="background:rgba(255,255,255,0.08);color:#fff">Opponent · ${rivalChar.name} ↻</button>` : ''}
-                </div>
-              </div>
-
-                ${
-                  this.mode === 'match'
-                    ? `
-                  <div class="setup-choice"><span class="section-label">Difficulty</span><div class="seg-group">
-                    <button type="button" class="seg-btn ${this.difficulty === 'easy' ? 'selected' : ''}" id="pick-easy">Easy</button>
-                    <button type="button" class="seg-btn ${this.difficulty === 'medium' ? 'selected' : ''}" id="pick-medium">Medium</button>
-                    <button type="button" class="seg-btn ${this.difficulty === 'hard' ? 'selected' : ''}" id="pick-hard">Hard</button>
-                  </div></div>`
-                    : ''
-                }
-              ${this.mode==='online_1v1' ? `<div class="setup-choice"><span class="section-label">Play to</span><div class="seg-group">
-                ${GAME_CONFIG.rules.targetScoreOptions.map(n=>`<button class="seg-btn ${this.targetScore===n?'selected':''}" data-score="${n}">${n===5?'Quick · 5':n}</button>`).join('')}
-              </div></div>
-              <div class="setup-choice"><span class="section-label">Format</span><div class="seg-group">
-                ${[1,3,5].map(n=>`<button class="seg-btn ${this.bestOf===n?'selected':''}" data-best="${n}">${n===1?'Single game':'Best of '+n}</button>`).join('')}
-              </div></div>` : ''}
-              <details class="setup-options"  ${expanded?'open':''}>
-                <summary><strong>Settings</strong><span>${GAME_CONFIG.themes[this.theme].label} · ${this.movementMode==='auto'?'Auto':'Assisted'}${this.mode==='wall_rally'?'':' · '+(this.ruleset==='classic'?'Classic':'Glass')+' · To '+this.targetScore}</span></summary>
-              <div>
-                <div class="section-label" style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">
-                  <span>Arena</span>
-                  ${this.loadingArenaTheme ? `<span style="color:#ffd34e;font-size:0.72rem;text-transform:none">Loading ${GAME_CONFIG.themes[this.loadingArenaTheme].label}…</span>` : this.arenaLoadError ? `<span style="color:#ff8a97;font-size:0.72rem;text-transform:none">${this.arenaLoadError}</span>` : ''}
-                </div>
-                <div class="arena-grid">
-                  ${allThemes
-                    .map(
-                      (th) =>
-                        `<button type="button" class="arena-chip ${this.theme === th ? 'selected' : ''}" data-theme="${th}"><img class="arena-view" loading="lazy" crossorigin="anonymous" src="${imageUrl(`/courts/${th}.webp`)}" alt="">${GAME_CONFIG.themes[th].label}</button>`,
-                    )
-                    .join('')}
-                </div>
-              </div>
-
-              <div class="settings-list">
-                ${this.mode==='wall_rally'?'':'<small>Only the server scores. Win a return rally to take the serve. Win by 2.</small>'}
-                <div class="setup-choice"><span>Movement</span>${movementPicker(this.movementMode,'tv')}</div>
-                ${this.courtScene.graphicsPicker}
-                ${
-                  this.mode !== 'wall_rally'
-                    ? `
-                  <div class="setup-choice"><span>Court rules</span><div class="seg-group">
-                    <button type="button" class="seg-btn ${this.ruleset === 'classic' ? 'selected' : ''}" id="rule-classic">Classic</button>
-                    <button type="button" class="seg-btn ${this.ruleset === 'padel_walls' ? 'selected' : ''}" id="rule-glass">Glass</button>
-                  </div></div>
-${this.mode === 'online_1v1' ? '' : `
-                  <div class="setup-choice"><span>Play to</span><div class="seg-group">
-                    ${GAME_CONFIG.rules.targetScoreOptions
-                      .map(
-                        (pts) =>
-                          `<button type="button" class="seg-btn ${this.targetScore === pts ? 'selected' : ''}" data-score="${pts}">${pts}</button>`,
-                      )
-                      .join('')}
-                  </div></div>`}`
-                    : ''
-                }
-
-              </div>
-
-                <div class="char-summary-bar">
-                  <span>${myChar.name} · Power ${myChar.displayStats.pwr} · Speed ${myChar.displayStats.spd} · Spin ${myChar.displayStats.spn}</span>
-                  <button type="button" class="seg-btn" id="btn-test-lab">Shot lab</button>
-                </div>
-              </details>
-              ${this.arenaLoadError && !expanded ? `<div class="warn-pill">${this.arenaLoadError}</div>` : ''}
-
-              ${
-                this.mode === 'online_1v1'
-                  ? `
-              <div style="width:100%;border-top:1px solid rgba(255,255,255,0.1);padding-top:10px">
-                <div class="section-label" style="margin-bottom:6px">Join with a friend’s code</div>
-                <div class="join-row">
-                  <input id="join-code-input" class="join-input" type="text" maxlength="4" placeholder="CODE" value="${this.guestJoinInput}" />
-                  <button type="button" class="btn btn-outline btn-compact" data-paste-code>Paste</button>
-                  <button type="button" class="btn btn-outline btn-compact" id="btn-join-online" style="padding:0 14px">Join</button>
-                </div>
-                ${this.guestJoinError ? `<div style="color:#ff8a97;font-size:0.74rem;margin-top:4px">${this.guestJoinError}</div>` : ''}
-              </div>
-                <div class="invite-bar">
-                  <code>${inviteUrl ? 'Host · '+this.roomCode : 'Connecting…'}</code>
-                  <button type="button" class="seg-btn selected" id="btn-copy-invite">${this.inviteCopied ? '✓ Copied' : 'Copy invite'}</button>
-                  <span class="lobby-pill ${this.guestConnected ? 'live' : ''}">${this.guestConnected ? (this.guestReady ? `P2 Ready · <span data-peer-status>${peerInfo.text || 'P2P'}</span>` : `P2 Joined · <span data-peer-status>${peerInfo.text || '…'}</span>`) : 'Waiting for friend'}</span>
-                </div>`
-                  : ''
-              }
-
-              <div class="play-row" style="margin-top:auto">
-                <button type="button" class="btn btn-primary" id="btn-start" ${this.mode==='online_1v1' && (!this.guestConnected || !this.guestReady)?'disabled':''} style="padding:14px 20px;font-size:1.12rem">
-                  ${this.mode === 'wall_rally' ? 'Start practice' : this.mode === 'online_1v1' ? (!this.guestConnected?'Waiting for friend':this.guestReady?'Start 1v1':'Friend getting ready') : 'Start match'}
-                </button>
-                <button type="button" class="btn btn-outline btn-compact" id="btn-tutorial" style="padding:0 14px">Tutorial</button>
-              </div>
-            </div>
-
-            <aside class="panel-card scouting" style="--kit:${myChar.accentColor}">
-              <div class="section-label">${myChar.styleTag}</div>
-              <h2>${myChar.name}</h2>
-              <div class="model-stage"><img crossorigin="anonymous" src="${imageUrl(`/portraits/${myChar.id}.webp`)}" alt=""></div>
-              <strong>⚡ ${myChar.superName}</strong>
-              ${Object.entries({Power:myChar.displayStats.pwr,Speed:myChar.displayStats.spd,Spin:myChar.displayStats.spn}).map(([name,value])=>
-                `<div class="skill-stat">${name}<span><i style="width:${value*10}%"></i></span>${value}</div>`).join('')}
-            </aside>
-            <div class="panel-card qr-card" style="gap:10px">
-              <div class="section-label">Phone paddle · Optional</div>
-              ${phoneGuide}
-              ${p1?.connected ? `<details class="pair-again" ${pairingOpen?"open":""}><summary>Show pairing code</summary>${qrBlock}<div class="room-code-big">${this.roomCode}</div></details>` : ''}
-              ${keyboardGuide}
-              <details class="lobby-details" ${p1?.connected?"":"hidden"} ${sensors?'open':''} style="width:100%;text-align:left">
-                <summary>Sensor details</summary>
-                <div id="live-telemetry" class="telemetry-box" style="margin-top:6px;padding:8px 10px;font-size:0.74rem">
-                  <div id="telemetry-body" style="color:#b5d5e6">Connect your phone to preview live motion bars.</div>
-                </div>
-              </details>
-              ${
-                !isHttps && this.roomCode
-                  ? `<div class="warn-pill" style="font-size:0.74rem">Open the game over HTTPS for motion controls.</div>`
-                  : ''
-              }
-            </div>
-          </div>
-        </div>
-      `;
-
-
-      const panel = this.overlayRoot.querySelector<HTMLElement>('.setup-panel')!;
-      panel.scrollTop = scroll;
-      const strip=panel.querySelector<HTMLElement>('.char-strip')!;
-      const picked=strip.querySelector<HTMLElement>('.selected');
-      strip.scrollLeft=lastPick!==myChar.id && picked ? picked.offsetLeft-(strip.clientWidth-picked.clientWidth)/2 : rosterOffset;
-      for(const [dir,step] of [['prev',-1],['next',1]] as const) {
-        panel.querySelector('.roster-'+dir)?.addEventListener('click',()=>{
-          strip.scrollBy({left:step*strip.clientWidth*.8,behavior:'smooth'});
-        });
-      }
-      this.courtScene.attachPreview(this.overlayRoot.querySelector<HTMLElement>('.model-stage')!);
-
-      this.overlayRoot.querySelectorAll('[data-char]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const charId = (btn as HTMLElement).dataset.char as CharacterId | undefined;
-          if (charId) this.setPlayerCharacter(charId);
-        });
-      });
-      this.overlayRoot.querySelectorAll('[data-theme]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const th = (btn as HTMLElement).dataset.theme as CourtTheme | undefined;
-          if (th) this.setTheme(th);
-        });
-      });
-      this.overlayRoot.querySelector('#rule-classic')?.addEventListener('click', () => {
-        this.setRuleset('classic');
-      });
-      this.overlayRoot.querySelector('#rule-glass')?.addEventListener('click', () => {
-        this.setRuleset('padel_walls');
-      });
-      this.overlayRoot.querySelectorAll<HTMLElement>('[data-best]').forEach(btn=>btn.onclick=()=>{
-        this.guestReady=false;this.bestOf=formatOf(Number(btn.dataset.best));this.sendHostState();this.broadcastState();this.overlayDirty=true;
-      });
-      this.overlayRoot.querySelectorAll('[data-score]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const pts = Number((btn as HTMLElement).dataset.score);
-          if (Number.isFinite(pts) && pts > 0) this.setTargetScore(pts);
-        });
-      });
-      this.overlayRoot.querySelector('#pick-doubles')?.addEventListener('click',()=>this.openDoubles());
-      this.overlayRoot.querySelector('#pick-match')?.addEventListener('click', () => {
-        this.mode = 'match';
-        this.courtScene.setMode('match');
-        this.broadcastState();
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#pick-online')?.addEventListener('click', () => {
-        this.mode = 'online_1v1';
-        this.courtScene.setMode('match');
-        this.ensureHostPeerLink();
-        this.broadcastState();
-        this.sendHostState();
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#pick-wall')?.addEventListener('click', () => {
-        this.mode = 'wall_rally';
-        this.courtScene.setMode('wall_rally');
-        this.broadcastState();
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#btn-copy-invite')?.addEventListener('click', () => {
-        const url = this.getInviteUrl();
-        if (!url) return;
-        void navigator.clipboard?.writeText(url);
-        this.inviteCopied = true;
-        this.overlayDirty = true;
-        window.setTimeout(() => {
-          this.inviteCopied = false;
-          if (this.phase === 'lobby' && this.mode === 'online_1v1') this.overlayDirty = true;
-        }, 1600);
-      });
-      const joinInput = this.overlayRoot.querySelector('#join-code-input') as HTMLInputElement | null;
-      if(joinInput) {
-        restoreCode(joinInput);
-        bindRoomCode(joinInput,false,code=>{this.guestJoinInput=code;});
-      }
-      this.overlayRoot.querySelector('#btn-join-online')?.addEventListener('click', () => {
-        this.joinOnlineMatch(joinInput?.value ?? this.guestJoinInput);
-      });
-      this.overlayRoot.querySelector('#move-auto')?.addEventListener('click', () => {
-        this.setMovementMode('auto');
-      });
-      this.overlayRoot.querySelector('#move-assisted')?.addEventListener('click', () => {
-        this.setMovementMode('assisted');
-      });
-      this.overlayRoot.querySelector('#pick-easy')?.addEventListener('click', () => {
-        this.difficulty = 'easy';
-        this.broadcastState();
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#pick-medium')?.addEventListener('click', () => {
-        this.difficulty = 'medium';
-        this.broadcastState();
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#pick-hard')?.addEventListener('click', () => {
-        this.difficulty = 'hard';
-        this.broadcastState();
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#btn-cycle-rival')?.addEventListener('click', () => {
-        this.cycleRivalCharacter();
-      });
-      this.overlayRoot.querySelector('#btn-tutorial')?.addEventListener('click', () => {
-        this.startTutorial(0);
-      });
-      this.overlayRoot.querySelector('#btn-test-lab')?.addEventListener('click', () => {
-        this.startTestLab();
-      });
-      this.overlayRoot.querySelector('#btn-start')?.addEventListener('click', () => {
-        this.startSelectedMode();
-      });
-      this.updateTelemetryDom();
+            ${ready?`<aside><img class="court-poster" src="${imageUrl('/courts/'+this.theme+'.webp')}" alt="Court preview"><p data-phone-status>${this.getLinkBadgeInfo().text}</p></aside>`:this.pairCard()}
+          </div></section></div>`;
+      this.overlayRoot.querySelector('[data-pair-error]')!.textContent=this.guestJoinError || this.arenaLoadError || (this.loadingArenaTheme?'Loading court…':'');
       return;
     }
 
     if (this.phase === 'paused') {
-      const isGuest = this.isOnlineGuest;
-      const myMove = isGuest ? this.p2MovementMode : this.movementMode;
-      const showQr = this.pausedByDisconnect && this.qrDataUrl && this.mode !== 'online_1v1';
-      this.overlayRoot.innerHTML = `
-        <div class="overlay-backdrop">
-          <div class="panel-card narrow">
-            <div class="lobby-head" style="width:100%"><h2 style="margin:0;font-size:2rem">Paused</h2>${ruleButton}</div>
-            ${this.pausedByDisconnect ? `<div class="warn-pill">${this.mode === 'online_1v1' ? (isGuest ? 'Host disconnected — waiting...' : 'Opponent disconnected — waiting for them to rejoin...') : `Phone disconnected — scan the QR code or unlock your phone to rejoin room <strong>${this.roomCode}</strong>.`}</div>` : ''}
-            ${showQr ? `<div class="qr-box"><img src="${this.qrDataUrl}" alt="Rejoin ${this.roomCode}" style="width:170px;height:170px" /></div><div class="room-code-big" style="font-size:2rem">${this.roomCode}</div>` : ''}
-            <button type="button" class="btn btn-compact" id="p-commentary">
-              Commentary · ${this.audio.commentaryLabel}
-            </button>
-            <div class="section-label">Movement Mode</div>
-            ${movementPicker(myMove,'pause')}
-            ${this.courtScene.graphicsPicker}
-            <button type="button" class="btn btn-outline btn-compact" data-network>Network stats · N</button>
-            <div class="row-2">
-              <button type="button" class="btn btn-primary" id="p-resume">Resume</button>
-              ${isGuest ? `<button type="button" class="btn btn-outline" id="p-quit">Leave 1v1</button>` : this.mode==='online_1v1'?'':`<button type="button" class="btn btn-sun" id="p-restart">Restart</button>`}
-            </div>
-            ${
-              !isGuest
-                ? `<div class="row-2" style="width:100%">
-                     <button type="button" class="btn btn-outline" id="p-tutorial">🎓 Tutorial</button>
-                     <button type="button" class="btn btn-outline" id="p-quit">Lobby</button>
-                   </div>`
-                : ''
-            }
-          </div>
-        </div>
-      `;
-      this.overlayRoot.querySelector('#p-commentary')?.addEventListener('click', () => {
-        this.audio.toggleCommentary();
-        this.hudStateDirty = true;
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#p-resume')?.addEventListener('click', () => {
-        if (this.isOnlineGuest) {
-          this.peerLink?.send({ type: 'guest_action', action: 'resume' });
-          return;
-        }
-        this.phase = this.phaseBeforePause;
-        this.pausedByDisconnect = false;
-        this.broadcastState();
-        if (this.mode === 'online_1v1') this.sendHostState();
-        this.overlayDirty = true;
-      });
-      this.overlayRoot.querySelector('#p-move-auto')?.addEventListener('click', () => {
-        this.setMovementMode('auto');
-      });
-      this.overlayRoot.querySelector('#p-move-assisted')?.addEventListener('click', () => {
-        this.setMovementMode('assisted');
-      });
-      this.overlayRoot.querySelector('#p-restart')?.addEventListener('click', () => {
-        this.startSelectedMode();
-      });
-      this.overlayRoot.querySelector('#p-tutorial')?.addEventListener('click', () => {
-        this.startTutorial(0);
-      });
-      this.overlayRoot.querySelector('#p-quit')?.addEventListener('click', () => {
-        if (this.isOnlineGuest) {
-          this.leaveOnlineMatch();
-          return;
-        }
-        this.guestReady=this.p1Ready=false;
-        this.phase = 'lobby';
-        this.ball.active = false;
-        this.courtScene.setMode('match');
-        this.broadcastState();
-        if (this.mode === 'online_1v1') {
-          this.sendHostBallEvent('clear');
-          this.sendHostState();
-        }
-        this.overlayDirty = true;
-        this.hudStateDirty = true;
-      });
+      this.overlayRoot.innerHTML=`<div class="overlay-backdrop"><section class="panel-card narrow">
+        <h2>Paused</h2><p>${this.pausedByDisconnect?'Waiting for reconnection':'Resume or change settings on your phone.'}</p>
+        ${this.players.some(p=>p.slot===1 && p.connected)?'':this.pairCard()}</section></div>`;
       return;
     }
 
@@ -5095,10 +4570,8 @@ ${this.mode === 'online_1v1' ? '' : `
             </div>
             ${topShots ? `<div class="shot-breakdown">${topShots}</div>` : ''}
             <button type="button" class="btn review-game" id="r-analysis">Match analysis &amp; heatmaps</button>
-            <div class="row-2">
-              <button type="button" class="btn btn-primary" id="r-rematch"  ${accepted?'disabled':''}>${accepted?'Waiting for rival':requested?'Accept & play':complete?'New series':isOnline && this.bestOf>1?'Next game':'Rematch'}</button>
-              <button type="button" class="btn btn-outline" id="r-lobby">${isGuest ? 'Leave 1v1' : 'Lobby'}</button>
-            </div>
+            <p>${accepted?'Waiting for your rival':requested?'Rematch requested · Accept on your phone':'Choose your next game on your phone.'}</p>
+            ${this.players.some(p=>p.slot===1 && p.connected)?'':this.pairCard()}
           </div>
         </div>
       `;
@@ -5107,26 +4580,6 @@ ${this.mode === 'online_1v1' ? '' : `
         {label:'You · '+myName,seats:[isGuest?2:0]},
         {label:(isOnline?'Rival':'AI')+' · '+oppName,seats:[isGuest?0:2]}
       ]));
-      this.overlayRoot.querySelector('#r-rematch')?.addEventListener('click', () => {
-        if(isOnline) this.requestNextGame(mySlot);
-        else this.startSelectedMode();
-      });
-      this.overlayRoot.querySelector('#r-lobby')?.addEventListener('click', () => {
-        if (this.isOnlineGuest) {
-          this.leaveOnlineMatch();
-          return;
-        }
-        this.guestReady=this.p1Ready=false;
-        this.phase = 'lobby';
-        this.ball.active = false;
-        this.broadcastState();
-        if (this.mode === 'online_1v1') {
-          this.sendHostBallEvent('clear');
-          this.sendHostState();
-        }
-        this.overlayDirty = true;
-        this.hudStateDirty = true;
-      });
     }
   }
 
