@@ -147,10 +147,12 @@ it('scales recovery with reserves and charges sprints consistently across refres
     for(let i=0;i<720;i++) b.rally(1/120,6/120);
     expect(b.speedFactor).toBeCloseTo(a.speedFactor,8);
     const start=a.speedFactor;
-    a.endRally();
+    a.endRally(1);
     a.rest(1);
     expect(a.speedFactor).toBeGreaterThan(start);
-    expect(a.speedFactor-start).toBeCloseTo(character==='mira'?.00031:.00026,5);
+    b.endRally(1);
+    for(let i=0;i<120;i++) b.rest(1/120);
+    expect(b.speedFactor).toBeCloseTo(a.speedFactor,8);
   }
 });
 

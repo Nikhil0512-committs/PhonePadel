@@ -1681,7 +1681,7 @@ export class PhonePadelScreenApp {
     this.resetMatchStats();
     this.analysis=new MatchAnalysis();
     this.stamina=this.mode==='wall_rally' ? undefined :
-      {1:new Stamina(this.playerCharacter),2:new Stamina(this.cpuCharacter)};
+      {1:new Stamina(this.playerCharacter,this.targetScore),2:new Stamina(this.cpuCharacter,this.targetScore)};
     this.faultBanner = '';
     this.faultBannerTimerMs = 0;
     this.shotPopupText = '';
@@ -2209,8 +2209,9 @@ export class PhonePadelScreenApp {
 
   private applyPointOutcome(outcome: PointOutcome, landing?:Vec3): void {
     this.analysis?.endRally();
-    this.stamina?.[1].endRally();
-    this.stamina?.[2].endRally();
+    const leaderScore=Math.max(this.rules.p1,this.rules.p2);
+    this.stamina?.[1].endRally(leaderScore);
+    this.stamina?.[2].endRally(leaderScore);
     this.ball.active = false;
     this.bumpRally();
     this.courtScene.setFireLevel(0);

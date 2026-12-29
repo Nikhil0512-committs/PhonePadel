@@ -32,43 +32,55 @@ function play(m:Stamina,count:number,seconds=5,metres=9) {
     m.rally(seconds,metres);
     m.contact(.7,'slice');
     m.contact(.7,'slice');
-    m.endRally();
+    m.endRally(i+1);
     m.rest(2);
   }
 }
 
-it('keeps reserves through 50 even exceptionally intense rallies',()=>{
-  for(const {id} of GAME_CONFIG.characters) {
-    const m=new Stamina(id);
-    play(m,50,120,500);
-    expect(m.percent).toBeGreaterThan(20);
-    play(m,90);
-    expect(m.percent).toBe(0);
-    expect(m.speedFactor).toBeCloseTo(.2,2);
-    expect(m.reachFactor).toBeCloseTo(.72,2);
-  }
+it.each([5,7,11,15,21])('paces effort through a game to %i',target=>{
+  const m=new Stamina('jake',target);
+  play(m,Math.round(target*.8));
+  expect(m.percent).toBeGreaterThanOrEqual(15);
+  expect(m.percent).toBeLessThanOrEqual(30);
+  expect(m.speedFactor).toBeLessThan(.68);
+  expect(m.reachFactor).toBeLessThan(1);
+  const finish=new Stamina('jake',target);
+  play(finish,target);
+  expect(finish.percent).toBeLessThan(10);
 });
 
-it('reaches low energy near rally 60 and caps recovery between points',()=>{
-  const m=new Stamina('jake');
-  play(m,50);
-  expect(m.percent).toBeGreaterThan(25);
-  play(m,10);
-  expect(m.percent).toBeLessThanOrEqual(22);
-  const pace=m.speedFactor;
-  m.rest(60);
-  expect(m.speedFactor).toBe(pace);
-  m.rally(4,8);
-  m.endRally();
-  const before=m.speedFactor;
-  m.rest(2);
-  expect(m.speedFactor).toBeGreaterThan(before);
+it('charges side-outs without spending a full point each time or farming rest',()=>{
+  const m=new Stamina('jake',11);
+  for(let i=0;i<8;i++){
+    const start=m.speedFactor;
+    m.rally(5,9);
+    m.endRally(0);
+    const tired=m.speedFactor;
+    m.rest(2);
+    expect(m.speedFactor).toBeGreaterThan(tired);
+    expect(m.speedFactor).toBeLessThan(start);
+    const recovered=m.speedFactor;
+    m.rest(60);
+    expect(m.speedFactor).toBe(recovered);
+  }
+  expect(m.percent).toBeGreaterThan(80);
+  expect(m.percent).toBeLessThan(90);
+});
+
+it('limits exhausted speed and reach even for elite characters',()=>{
+  for(const {id} of GAME_CONFIG.characters){
+    const m=new Stamina(id);
+    for(let i=1;i<=15;i++){m.rally(12,48);m.endRally(i);}
+    expect(m.percent).toBe(0);
+    expect(m.speedFactor).toBeCloseTo(.2);
+    expect(m.reachFactor).toBeCloseTo(.72);
+  }
 });
 
 it('accelerates both players progressively and scales their first steps with fatigue',()=>{
   const speeds=(tired:boolean)=>{
     const stamina={1:new Stamina('jake'),2:new Stamina('ryan')};
-    if(tired) for(const m of Object.values(stamina)) play(m,100);
+    if(tired) for(const m of Object.values(stamina)) {play(m,15);m.rally(3,6);}
     const app=Object.assign(Object.create(PhonePadelScreenApp.prototype),{
       stamina,phase:'match',mode:'match',playerCharacter:'jake',cpuCharacter:'ryan',
       movementMode:'auto',difficulty:'medium',rules:{awaitingServe:false},ball:{active:false},
@@ -116,8 +128,8 @@ it('validates energy updates without breaking older snapshots',()=>{
 
 it('separates endurance and pace under identical work',()=>{
   const basic=new Stamina('jake'),elite=new Stamina('axel');
-  for(const player of [basic,elite])play(player,55);
-  expect(elite.percent-basic.percent).toBeGreaterThan(20);
+  for(const player of [basic,elite])play(player,10);
+  expect(elite.percent-basic.percent).toBeGreaterThan(17);
   expect(elite.speedFactor-basic.speedFactor).toBeGreaterThan(.18);
 });
 
@@ -125,16 +137,18 @@ it('starts with two picks, grants sweet savings and uses character passives',()=
   expect(Object.keys(unlockXP).filter(k=>unlockXP[k as keyof typeof unlockXP]===0)).toEqual(['jake','maya']);
   const normal=new Stamina('ryan'),sweet=new Stamina('ryan'),kai=new Stamina('kai'),axel=new Stamina('axel');
   const baseline=new Stamina('kai');
-  for(let i=0;i<40;i++){
+  for(let i=0;i<10;i++){
     normal.contact(.9,'drive');sweet.contact(.9,'drive',true);
     kai.contact(.9,'volley');baseline.contact(.9,'drive');
-    for(const m of [normal,sweet,kai,baseline]) m.endRally();
+    for(const m of [normal,sweet,kai,baseline]) m.endRally(i+1);
   }
   expect(sweet.percent).toBeGreaterThan(normal.percent+5);
   expect(kai.percent).toBeGreaterThan(baseline.percent);
-  play(axel,80);
+  play(axel,10);
   expect(axel.percent).toBeLessThan(40);
   const before=axel.percent;
-  for(let i=0;i<10;i++){axel.contact(1,'slice');axel.endRally();}
-  expect(before-axel.percent).toBeLessThanOrEqual(6);
+  axel.contact(1,'slice');
+  const fresh=new Stamina('axel');
+  fresh.contact(1,'slice');
+  expect(before-axel.percent).toBeLessThan(100-fresh.percent);
 });

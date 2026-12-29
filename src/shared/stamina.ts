@@ -20,11 +20,16 @@ export class Stamina {
   private remaining: number;
   private effort=0;
   private restBudget=0;
+  private leaderScore=0;
+  private pointEffort=0;
+  private readonly pointCost:number;
   readonly max:number;
 
-  constructor(readonly character:CharacterId) {
+  constructor(readonly character:CharacterId,target=11) {
     this.max=capacity[character];
     this.remaining=this.max;
+    // Endurance helps, but even the strongest character tires in a close game.
+    this.pointCost=Math.sqrt(100*this.max)/target;
   }
 
   get percent() { return Math.floor(100*this.remaining/this.max); }
@@ -37,24 +42,31 @@ export class Stamina {
     // Continuous effort matters most near exhaustion.
     // Rowan resists fatigue mid-rally but runs out like everyone else.
     const tired=Math.max(0,1-this.remaining/this.max);
-    const strain=tired*(.64+.36*tired);
+    const strain=tired*(.22+.78*tired*tired);
     const resist=this.character==='rowan' ? .32*strain*(1-strain) : 0;
     return 1-.8*strain+resist;
   }
 
   private spend(effort:number) {
-    // Charge incremental work against a 1.58-point rally budget. The
-    // difference of the two fractions is independent of simulation rate.
-    const before=this.effort;
+    // Side-outs share the lasting cost of play toward the next leading
+    // point. Each rally also taxes a short-term reserve. Integrating the
+    // difference of x/(x+k) keeps both charges independent of frame rate.
+    const lasting=1.12*3.5*effort/((this.pointEffort+3.5)*(this.pointEffort+effort+3.5));
+    const burst=.22*6*effort/((this.effort+6)*(this.effort+effort+6));
+    this.pointEffort+=effort;
     this.effort+=effort;
-    const cost=1.58*1.75*effort/((before+1.75)*(this.effort+1.75));
-    this.remaining=Math.max(0,this.remaining-cost);
+    this.remaining=Math.max(0,this.remaining-this.pointCost*(lasting+burst));
     this.restBudget=0;
   }
 
-  endRally() {
-    this.restBudget=this.effort>0 ? this.max*(this.character==='mira'?.00084:.0007) : 0;
+  endRally(leaderScore:number) {
+    // Recover part of the burst only. Idle spectators pay nothing.
+    this.restBudget=this.pointCost*.18*(this.character==='mira'?1.2:1)*this.effort/(this.effort+6);
     this.effort=0;
+    if(leaderScore>this.leaderScore){
+      this.leaderScore=leaderScore;
+      this.pointEffort=0;
+    }
   }
 
   contact(power:number,shot?:ShotType,sweet=false) {
@@ -77,7 +89,7 @@ export class Stamina {
 
   rest(seconds:number) {
     // A finite break allowance prevents farming stamina by delaying serves.
-    const recovered=Math.min(this.restBudget,seconds*this.max*(this.character==='mira'?.0006:.0005));
+    const recovered=Math.min(this.restBudget,seconds*this.pointCost*(this.character==='mira'?.18:.15));
     this.remaining=Math.min(this.max,this.remaining+recovered);
     this.restBudget-=recovered;
   }

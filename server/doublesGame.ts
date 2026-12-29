@@ -41,7 +41,7 @@ export class DoublesGame {
   readonly stamina:Stamina[];
   private readonly pace:number[];
   constructor(public options: Options, characters:CharacterId[] = []) {
-    this.stamina=this.move.map((_,i)=>new Stamina(characters[i] ?? 'jake'));
+    this.stamina=this.move.map((_,i)=>new Stamina(characters[i] ?? 'jake',options.target));
     this.pace=this.stamina.map(m=>cfg.characters.find(c=>c.id===m.character)?.speedMult??1);
     this.server=options.opener===2 ? 2 : 0;
     this.rules = createRulesState(team(this.server), options.target);
@@ -72,7 +72,7 @@ export class DoublesGame {
     this.landing = null;
   }
   private finish(result: PointOutcome) {
-    for(const meter of this.stamina) meter.endRally();
+    for(const meter of this.stamina) meter.endRally(Math.max(this.rules.p1,this.rules.p2));
     if (this.options.king) {
       this.server=(this.rules.server-1)*2;
       this.second=false;

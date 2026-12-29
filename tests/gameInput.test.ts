@@ -40,7 +40,7 @@ describe('phone inputs', () => {
     expect(hit(1.2,0)).toBe(true);
     expect(hit(1.2,1.1)).toBe(false);
     expect(hit(0,2.2)).toBe(false);
-    for(let i=0;i<75;i++){meter.rally(12,40);meter.endRally();}
+    for(let i=0;i<11;i++){meter.rally(12,40);meter.endRally(i+1);}
     expect(hit(1.2,0)).toBe(false);
     expect(hit(.4,.45)).toBe(true);
   });
@@ -48,7 +48,7 @@ describe('phone inputs', () => {
   it('rejects an old contact after an exhausted player has been passed',()=>{
     const app=game(),meter=new Stamina('jake');
     app.stamina={1:meter};
-    for(let i=0;i<75;i++){meter.rally(12,40);meter.endRally();}
+    for(let i=0;i<11;i++){meter.rally(12,40);meter.endRally(i+1);}
     app.rules.bouncedInOpponentHalf=true;
     app.resolveStrikeSnapshot=()=>({avatarPos:app.p1Pos,ballPos:{...app.ball.pos},ballVel:app.ball.vel,usedHistory:true});
     const previous=app.resolveStrikeSnapshot();
