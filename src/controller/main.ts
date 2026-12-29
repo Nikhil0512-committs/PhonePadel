@@ -1309,7 +1309,7 @@ class ControllerApp {
       <button class="btn btn-sm" id="share-game">Share invite</button></div>`;
     const join=`<form class="phone-join"><input required maxlength="${duo?6:4}" inputmode="${duo?'numeric':'text'}" autocapitalize="characters" autocomplete="off" aria-label="Friend’s match code" placeholder="${duo?'6-digit':'4-letter'} friend code"><button class="btn btn-sm">Join</button></form>`;
     const displayOptions=`<div class="display-options">
-      ${remote('graphics','Graphics · '+(settings?.graphics??'Auto'))}
+      ${remote('graphics','Graphics · '+(settings?.graphics==='2K'?'2K · 1440p':settings?.graphics??'Auto'))}
       ${remote('sound',settings?.sound?'Sound on':'Sound off')}
       ${remote('voice','Commentary · '+(settings?.voice??'Auto'))}
     </div>`;

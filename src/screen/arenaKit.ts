@@ -144,15 +144,64 @@ export function plankTex(k: ArenaKit, base: string, rep: [number, number]): THRE
   );
 }
 
-export function skyDome(k: ArenaKit, stops: [number, string][],city=false): THREE.Mesh {
-  const t = k.tex(city?1024:8,city?1536:512, (g, w, h) => {
+// Distant scenery is baked once, with no extra draw calls or animated lights.
+function ocean(g:CanvasRenderingContext2D,w:number,y:number) {
+  const random=rndGen(42);
+  const water=g.createLinearGradient(0,y,0,y+150);
+  water.addColorStop(0,'#297597');
+  water.addColorStop(.45,'#21aebc');
+  water.addColorStop(1,'#89e1cd');
+  g.fillStyle=water;g.fillRect(0,y,w,y);
+  for(let i=0;i<1800;i++) {
+    const depth=random()**2;
+    g.fillStyle='rgba(224,255,252,'+(.09+.45*random())+')';
+    g.fillRect(random()*w,y+depth*150,1+random()*(3+depth*16),.4+depth);
+  }
+  for(const [cx,peak] of [[132,32],[245,19],[683,49],[760,28],[905,16]] as const){
+    g.fillStyle=peak>30?'#6798ac':'#498495';
+    for(let x=-110;x<110;x++){
+      const height=peak*(1+Math.cos(x*Math.PI/110))*.5*(.9+.1*Math.cos(x*.17)+.06*Math.sin(x*.42));
+      g.fillRect(cx+x,y-height,1,height+1);
+    }
+  }
+  for(const cx of [85,375,812]){
+    for(let i=0;i<40;i++){
+      const x=random()*142;
+      g.fillStyle='#ffffff39';g.beginPath();
+      g.ellipse(cx+x,y-65-random()*22,12+random()*21,2+random()*9,0,0,Math.PI*2);g.fill();
+    }
+  }
+}
+
+function stadiumLights(g:CanvasRenderingContext2D,w:number,y:number) {
+  for(let x=0;x<w;x+=128){
+    const glow=g.createRadialGradient(x+64,y-80,0,x+64,y-80,95);
+    glow.addColorStop(0,'#87caffaa');glow.addColorStop(1,'#374d8800');
+    g.fillStyle=glow;g.fillRect(x-32,y-180,192,200);
+    g.fillStyle='#6e89ab';g.fillRect(x,y-62,128,1);
+    g.fillRect(x,y-112,128,2);g.fillRect(x,y-150,3,150);
+    g.fillStyle='#d7faff';
+    for(let i=0;i<8;i++)for(let j=0;j<3;j++)g.fillRect(x+34+i*8,y-92+j*7,6,4);
+    g.fillStyle='#ffac4f';g.fillRect(x+6,y-48,116,3);
+  }
+}
+
+export function skyDome(k: ArenaKit, stops: [number, string][],setting?:'coastline'|'skyline'|'baseline'): THREE.Mesh {
+  const t = k.tex(setting?1024:8,setting?1536:512, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
     stops.forEach(([p, c]) => gr.addColorStop(p, c));
     g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
-    if(!city)return;
+    if(!setting)return;
+    if(setting==='baseline')return stadiumLights(g,w,h/2+44);
+    if(setting==='coastline')return ocean(g,w,h/2);
     // Bake the distant windows into the existing sky texture once per arena.
     const rng=rndGen(545);
+    // Warm horizon behind the glass towers.
+    const glow=g.createRadialGradient(640,708,10,640,708,195);
+    glow.addColorStop(0,'#fff6be');glow.addColorStop(.24,'#ff906bcb');glow.addColorStop(1,'#f66da000');
+    g.fillStyle=glow;g.fillRect(0,0,w,h);
+    g.fillStyle='#fff4ce';g.beginPath();g.arc(640,703,19,0,Math.PI*2);g.fill();
     for(let i=0;i<360;i++){
       g.fillStyle='rgba(252,236,255,'+(.18+rng()*.5)+')';
       g.fillRect(rng()*w,rng()*h*.446,1.2,1.2);
@@ -163,6 +212,8 @@ export function skyDome(k: ArenaKit, stops: [number, string][],city=false): THRE
         const y=Math.round(h*.5+layer*33-12-rng()*60);
         g.fillStyle=paint;
         g.fillRect(x,y,width,h-y);
+        g.fillStyle='#ffb59355';g.fillRect(x<640?x+width-2:x,y,2,h-y);
+        g.fillStyle=paint;
         g.fillRect(x+width*.25,y-4,width*.45,5);
         if(rng()>.74)g.fillRect(x+width*.48,y-14,1,16);
         for(let i=x+3;i<x+width-3;i+=4)for(let j=y+5;j<y+165;j+=6){
@@ -176,7 +227,7 @@ export function skyDome(k: ArenaKit, stops: [number, string][],city=false): THRE
       }
     }
   });
-  if(city){t.wrapS=THREE.RepeatWrapping;t.repeat.x=3;}
+  if(setting){t.wrapS=THREE.RepeatWrapping;t.repeat.x=3;}
   const m = new THREE.Mesh(
     new THREE.SphereGeometry(430, 32, 24),
     new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide, fog: false, depthWrite: false }),

@@ -40,7 +40,9 @@ class Scenery {
 }
 
 function sky(k:ArenaKit,id:Destination,rnd:()=>number) {
-  const texture=k.tex(2048,1024,(g,w,h)=>{
+  const texture=k.tex(3072,1536,(g)=>{
+    const w=2048,h=1024;
+    g.scale(1.5,1.5);
     const grad=g.createLinearGradient(0,0,0,h);
     const palette=id==='sakura'?['#2b3764','#85518a','#ef7f8d','#ffbb87','#ffdea4']:
       id==='fjord'?['#020721','#071039','#102359','#2c5582','#6699be']:
@@ -48,11 +50,30 @@ function sky(k:ArenaKit,id:Destination,rnd:()=>number) {
     [0,.36,.445,.478,.504].forEach((y,i)=>grad.addColorStop(y,palette[i]!));
     g.fillStyle=grad;g.fillRect(0,0,w,h);
     if(id==='sakura'){
+      // Feather the sunset into long peach and rose cloud banks.
+      const haze=rndGen(143);
+      for(let x=75;x<w-75;x+=128){
+        const y=434+haze()*50;
+        for(let i=0;i<45;i++){
+          const offset=haze()*88-44;
+          g.fillStyle=i<30?'#be45631c':'#ffedb334';
+          g.beginPath();g.ellipse(x+offset,y+haze()*5+(i<30?0:4),8+haze()*23,1+haze()*2,-.04,0,tau);g.fill();
+        }
+      }
       for(let i=0;i<180;i++){
         g.fillStyle='rgba(255,221,192,.26)';
         g.beginPath();g.ellipse(rnd()*w,415+rnd()*92,12+rnd()*90,.7+rnd()*3,0,0,tau);g.fill();
       }
     } else {
+      if(id==='orbit'){
+        const dust=rndGen(203);
+        for(let i=0;i<170;i++){
+          const x=dust()*w,y=467+28*Math.sin(tau*x/w*5)+dust()*32;
+          const cloud=g.createRadialGradient(x,y,0,x,y,20+dust()*48);
+          cloud.addColorStop(0,i%3?'#9134df30':'#487bff44');cloud.addColorStop(1,'#7617bb00');
+          g.fillStyle=cloud;g.fillRect(x-70,y-70,140,140);
+        }
+      }
       for(let i=0;i<5500;i++){
         g.fillStyle='rgba(230,250,255,'+(.25+rnd()*.7)+')';
         const s=.5+rnd()**6*1.8;
@@ -61,6 +82,10 @@ function sky(k:ArenaKit,id:Destination,rnd:()=>number) {
       if(id==='fjord'){
         g.globalCompositeOperation='screen';
         for(let x=0;x<w;x++){
+          const ribbon=499+9*Math.sin(x*tau*7/w)+5*Math.cos(x*tau*17/w);
+          const veil=g.createLinearGradient(0,ribbon-42,0,ribbon);
+          veil.addColorStop(0,'#9549ff00');veil.addColorStop(.8,'#4afee966');veil.addColorStop(1,'#72ffad00');
+          g.fillStyle=veil;g.fillRect(x,ribbon-42,1,42);
           const y=488+13*Math.sin(x*.016)+8*Math.sin(x*.042);
           const beam=g.createLinearGradient(x,y-65-rnd()*24,x,y+6);
           beam.addColorStop(0,'#9327f100');beam.addColorStop(.45,'#5c75ff55');
@@ -163,11 +188,25 @@ function fjord(s:Scenery,rnd:()=>number){
 }
 
 function orbit(s:Scenery,group:T.Group,k:ArenaKit,rnd:()=>number) {
-  const map=k.tex(16,512,(g,w,h)=>{
+  const map=k.tex(1024,512,(g,w,h)=>{
+    // Wind-sheared bands wrap seamlessly around the sphere.
+    const stripes=g.createImageData(w,h);
+    const bands:number[]=[];
     for(let y=0;y<h;y++){
-      const f=Math.sin(y*.12)+.5*Math.sin(y*.47)+rnd()*.35;
-      g.fillStyle='hsl('+(18+f*9)+',85%,'+(63+f*12)+'%)';g.fillRect(0,y,w,1);
+      bands.push(Math.sin(y*.12)+.5*Math.sin(y*.47)+rnd()*.35);
     }
+    for(let x=0;x<w;x++){
+      const u=x*tau/w;
+      for(let y=0;y<h;y++){
+        const v=y+2.3*Math.sin(5*u+y*.04)+1.1*Math.sin(13*u+y*.15);
+        const j=Math.floor(v),a=v-j;
+        const f=(bands[j]??0)*(1-a)+(bands[j+1]??0)*a;
+        const i=4*(y*w+x);
+        stripes.data[i]=242+f*14;stripes.data[i+1]=148+f*57;
+        stripes.data[i+2]=85+f*49;stripes.data[i+3]=255;
+      }
+    }
+    g.putImageData(stripes,0,0);
   });
   const planet=new T.Group();
   planet.position.set(-3.3,4.1,-46);planet.rotation.z=.26;

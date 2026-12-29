@@ -28,6 +28,7 @@ export function courtGrain() {
   grain.repeat.set(3,6);
   grain.magFilter=THREE.LinearFilter;
   grain.minFilter=THREE.LinearMipmapLinearFilter;
+  grain.anisotropy=4;
   grain.generateMipmaps=true;
   grain.needsUpdate=true;
   return grain;
@@ -46,12 +47,23 @@ export function shadowFalloff() {
   return map;
 }
 
-const options=['Auto','Low','Performance','Balanced','Ultra'] as const;
-export type Quality=typeof options[number];
+export const graphicsOptions=['Auto','Low','Performance','Balanced','2K','Ultra'] as const;
+export type Quality=typeof graphicsOptions[number];
 export function quality(value:string|null):Quality {
-  return options.find(q=>q===value)??'Auto';
+  return graphicsOptions.find(q=>q===value)??'Auto';
 }
 export function graphicsPicker(value:Quality) {
-  return `<label class="graphics-picker">Graphics<select data-graphics>${options.map(q=>
+  return `<label class="graphics-picker">Graphics<select data-graphics>${graphicsOptions.map(q=>
     `<option${q===value?' selected':''}>${q}</option>`).join('')}</select></label>`;
+}
+
+const pixelBudget:Record<Quality,number>={
+  Low:921_600, Performance:1_550_000, Balanced:2_250_000, Auto:3_200_000,
+  '2K':2560*1440, Ultra:4_200_000,
+};
+
+// Preserve aspect ratio. Supersample smaller displays only in the two highest modes.
+export function renderRatio(mode:Quality,width:number,height:number,dpr:number) {
+  const limit=mode==='2K'||mode==='Ultra'?2:Math.min(2,dpr);
+  return Math.min(limit,Math.sqrt(pixelBudget[mode]/Math.max(1,width*height)));
 }

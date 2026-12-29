@@ -1,4 +1,4 @@
-import { shadowFalloff, graphicsPicker, quality, type Quality } from './finish.js';
+import { shadowFalloff, graphicsOptions, renderRatio, graphicsPicker, quality, type Quality } from './finish.js';
 import { PaddlePreview, type PaddlePose } from '../shared/paddlePose.js';
 import { loadModel } from './loadModel.js';
 import { finishes, defaultGear, type Gear } from '../shared/progression.js';
@@ -143,11 +143,12 @@ export type TimingRingState = 'hidden' | 'approaching' | 'window' | 'perfect';
 
 export class CourtScene {
   private quality:Quality=(()=>{
-    try {return quality(localStorage.getItem('phonepadel.graphics')??'Performance');} catch {return 'Performance';}
+    const preset=window.innerWidth>=1280?'2K':'Performance';
+    try {return quality(localStorage.getItem('phonepadel.graphics')??preset);} catch {return preset;}
   })();
   get graphicsMode(){return this.quality;}
   nextGraphics(){
-    const choices=['Auto','Low','Performance','Balanced','Ultra'];
+    const choices=graphicsOptions;
     this.chooseGraphics(choices[(choices.indexOf(this.quality)+1)%choices.length]!);
   }
   get graphicsPicker() {return graphicsPicker(this.quality);}
@@ -179,7 +180,12 @@ export class CourtScene {
     this.effectLevel=this.minimumLoad;
     this.resizeRenderer();
   }
-  private get minimumLoad() {return this.quality==='Low'?3:this.quality==='Performance'?2:this.quality==='Balanced'?1:0;}
+  private get minimumLoad() {
+    // Spend the 2K budget on detail while retaining the steady Performance camera.
+    if(this.quality==='Low') return 3;
+    if(this.quality==='Performance'||this.quality==='2K') return 2;
+    return this.quality==='Balanced'?1:0;
+  }
 
   renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
@@ -1966,7 +1972,8 @@ export class CourtScene {
   private fastFrames=0;
   private lateFrames=0;
   get qualityLabel() {
-    return Math.round(this.renderScale*100)+'% · FX '+['full','high','medium','low'][this.effectLevel];
+    const canvas=this.renderer.domElement;
+    return canvas.width+'×'+canvas.height+' · FX '+['full','high','medium','low'][this.effectLevel];
   }
   private sampleSeconds=0;
   private sampleFrames=0;
@@ -1993,7 +2000,7 @@ export class CourtScene {
     const uneven=this.slowFrames/this.sampleFrames>.1;
     // Require evidence of high refresh in this window. A steady 60 Hz
     // display must never be classified as missing every other frame.
-    const fastPanel=this.fastFrames>=24 && (this.quality==='Auto' || this.quality==='Performance');
+    const fastPanel=this.fastFrames>=24 && (this.quality==='Auto' || this.quality==='Performance' || this.quality==='2K');
     const late=fastPanel && this.lateFrames>.04*this.sampleFrames;
     this.fastFrames=this.lateFrames=0;
     this.sampleFrames=this.sampleSeconds=this.slowFrames=0;
@@ -2016,9 +2023,7 @@ export class CourtScene {
   private resizeRenderer(): void {
     const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
     // Bound fragment work on high-DPI and 4K displays. HUD text remains native resolution.
-    const pixels=this.quality==='Low'?921_600:this.quality==='Performance'?1_550_000:this.quality==='Balanced'?2_250_000:
-      this.quality==='Ultra'?4_200_000:3_200_000;
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(pixels / Math.max(1, w * h)));
+    const ratio=renderRatio(this.quality,w,h,devicePixelRatio);
     this.renderer.setDrawingBufferSize(w, h, ratio*this.renderScale);
     this.renderer.domElement.style.width = w + 'px';
     this.renderer.domElement.style.height = h + 'px';

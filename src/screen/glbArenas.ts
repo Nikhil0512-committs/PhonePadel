@@ -123,7 +123,7 @@ export async function loadGlbArena(id: GlbArenaId, loader: GLTFLoader): Promise<
   root.add(roof);
 
   const k = createArenaKit();
-  root.add(skyDome(k, SKY_STOPS[id],id==='skyline'));
+  root.add(skyDome(k, SKY_STOPS[id],id));
 
   const cfg = GAME_CONFIG.themes[id];
   root.add(new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, cfg.hemiIntensity));
