@@ -844,7 +844,7 @@ body {
 .phone-menu .portrait-grid button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px;font-size:13px;overflow-wrap:anywhere}
 .phone-menu .portrait-grid img{width:100%;height:54px;object-fit:contain}
 .phone-menu .arenas img{object-fit:cover;border-radius:7px}
-.phone-menu .portrait-grid small{font-size:10px}
+.phone-menu .portrait-grid small{font-size:11px;color:inherit}
 .launch{position:sticky;bottom:0;z-index:2;padding:6px 0 max(6px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#081e2c 18%,#081e2c)}
 .launch #start-btn{background:linear-gradient(105deg,#61ffce,#24dbac);color:#062c36;font-size:18px;border:none;border-radius:17px;box-shadow:0 8px 24px #27e8ae20}
 .phone-join{grid-template-columns:minmax(0,1fr) 82px}

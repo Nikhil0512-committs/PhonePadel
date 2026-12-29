@@ -3,7 +3,7 @@ import { loadSavedCalibration, saveCalibration } from './calibrationStore.js';
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
 import { movementPicker } from '../ui/movement.js';
 import { Haptics } from './haptics.js';
-import { passives } from '../shared/stamina.js';
+import { capacity, passives } from '../shared/stamina.js';
 import { WristTracker } from '../shared/paddlePose.js';
 import { motionTime } from './motionClock.js';
 import { SwingProfile } from './swingProfile.js';
@@ -1352,7 +1352,7 @@ class ControllerApp {
         <div class="portrait-grid">${GAME_CONFIG.characters.map(c=>{
           const left=unlockXP[c.id]-(st?.xp??0);
           return `<button data-char="${c.id}" class="btn ${activeChar===c.id?'selected':''}" ${left>0?'disabled':''}>
-            <img loading="lazy" crossorigin="anonymous" src="${imageUrl('/portraits/'+c.id+'.webp')}" alt="">${c.name}${left>0?`<small>${left} XP left</small>`:''}</button>`;
+            <img loading="lazy" crossorigin="anonymous" src="${imageUrl('/portraits/'+c.id+'.webp')}" alt="">${c.name}<small>Energy ${capacity[c.id]}</small>${left>0?`<small>${left} XP left</small>`:''}</button>`;
         }).join('')}</div>
         <small>${passives[activeChar]}</small>
         ${mode==='match'?remote('cycle','Opponent · '+opponent+' ↻'):''}

@@ -126,6 +126,16 @@ it('validates energy updates without breaking older snapshots',()=>{
   expect(decode(undefined)).toBeUndefined();
 });
 
+it.each([5,7,11,15,21])('gives every higher-tier character more usable energy to %i',target=>{
+  const players=GAME_CONFIG.characters.map(c=>new Stamina(c.id,target)).sort((a,b)=>a.max-b.max);
+  for(const player of players) play(player,Math.round(target*.8));
+  for(let i=1;i<players.length;i++){
+    expect(players[i]!.percent).toBeGreaterThan(players[i-1]!.percent);
+  }
+  const starter=players[0]!,elite=players[players.length-1]!;
+  expect(elite.percent-starter.percent).toBeGreaterThan(25);
+});
+
 it('separates endurance and pace under identical work',()=>{
   const basic=new Stamina('jake'),elite=new Stamina('axel');
   for(const player of [basic,elite])play(player,10);
@@ -144,7 +154,7 @@ it('starts with two picks, grants sweet savings and uses character passives',()=
   }
   expect(sweet.percent).toBeGreaterThan(normal.percent+5);
   expect(kai.percent).toBeGreaterThan(baseline.percent);
-  play(axel,10);
+  play(axel,12);
   expect(axel.percent).toBeLessThan(40);
   const before=axel.percent;
   axel.contact(1,'slice');

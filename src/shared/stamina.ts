@@ -28,8 +28,9 @@ export class Stamina {
   constructor(readonly character:CharacterId,target=11) {
     this.max=capacity[character];
     this.remaining=this.max;
-    // Endurance helps, but even the strongest character tires in a close game.
-    this.pointCost=Math.sqrt(100*this.max)/target;
+    // Equal work costs equal energy before passives. Larger reserves last
+    // longer without charging stronger characters extra for the same rally.
+    this.pointCost=capacity.jake/target;
   }
 
   get percent() { return Math.floor(100*this.remaining/this.max); }
