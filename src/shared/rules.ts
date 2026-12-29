@@ -332,7 +332,7 @@ export function describePointOutcome(
   const low = cleanReason.toLowerCase();
 
   if (outcome.winner === viewer) {
-    const headline = outcome.scored ? 'POINT! +1' : 'SIDE OUT — YOUR SERVE';
+    const headline = outcome.scored ? 'POINT! +1' : 'SIDE OUT · YOUR SERVE · NO POINT';
     let detail = cleanReason;
     if (low.includes('bounced twice')) {
       detail = 'Winner — ball bounced twice!';
@@ -362,6 +362,7 @@ export function describePointOutcome(
   } else if (!outcome.scored) {
     headline = 'FAULT — SIDE OUT';
   }
+  if(!outcome.scored) headline+=' · NO POINT';
   return { headline, detail: cleanReason, tone: 'fault' };
 }
 

@@ -10,13 +10,18 @@ export class WristTracker {
   private sent='';
   private push=0;
   private seq=0;
-  sample(p:ProcessedMotionSample) {
+  private onset=-Infinity;
+  sample(p:ProcessedMotionSample,starting=false) {
     if(!p.valid || !p.wrist || p.confidence<.4) return;
     const gap=p.t-this.last;
     if(gap>180) this.push=0;
     const dt=Math.min(.05,Math.max(0,p.dtSec));
     this.push=this.push*Math.exp(-dt*13)+clamp(p.linearPlayer.z/6)*(1-Math.exp(-dt*32));
-    if(gap<30) return;
+    // Let the paddle lead the confirmed strike without triggering a hit.
+    if(starting && p.t-this.onset>=120) {
+      this.onset=p.t;
+      this.push=Math.max(this.push,p.linearPlayer.z>3?.38:.19);
+    } else if(gap<30) return;
     const tilt=trim(p.wrist.x*2.6), sweep=trim((p.wrist.y-p.wrist.z*.45)*2.4), push=trim(this.push);
     const key=tilt+','+sweep+','+push;
     if(this.sent===key && gap<85) return;

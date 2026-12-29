@@ -175,7 +175,7 @@ export class DoublesClient {
     }
     this.current=f;
     if(old && !reset) this.pending.push(...contacts(old,f));
-    if(f.notice && !old?.notice) {
+    if(f.notice && old && (f.rules.p1>old.rules.p1 || f.rules.p2>old.rules.p2)) {
       this.audio.playPoint(team(this.lobby!.me)===1 ? f.rules.p1>(old?.rules.p1??0) : f.rules.p2>(old?.rules.p2??0));
       this.scene.triggerCrowdCheer(.6);
     }

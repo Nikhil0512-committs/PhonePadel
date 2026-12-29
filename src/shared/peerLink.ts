@@ -96,6 +96,7 @@ export class ScreenPeerLink {
   private reconnectTimer: number | null = null;
   private pingTimer: number | null = null;
   private retries = 0;
+  private lastRescue=-Infinity;
 
   constructor(role: PeerRole, cb: ScreenPeerCallbacks) {
     this.role = role;
@@ -277,6 +278,14 @@ export class ScreenPeerLink {
           if (fastOpen && this.fast) {
             if (this.fast.bufferedAmount <= GAME_CONFIG.online.maxSnapBufferedBytes) {
               this.fast.send(payload);
+            } else if(allowWsFallback && this.cb.relayReady?.()) {
+              // A stalled data channel can remain open. Keep a sparse stream
+              // alive on WS until it drains. Both WS endpoints drop backlog.
+              const now=performance.now();
+              if(now-this.lastRescue>=100) {
+                this.lastRescue=now;
+                this.cb.sendSignal({type:'peer_relay',payload:message});
+              }
             }
             return;
           }

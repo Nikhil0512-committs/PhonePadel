@@ -4,7 +4,7 @@ import {createDefaultCalibration} from '../src/shared/swingDetector';
 import {loadSavedCalibration,saveCalibration} from '../src/controller/calibrationStore';
 import {ScreenPeerLink} from '../src/shared/peerLink';
 import {validateIncomingMessage, type HostSnapMessage} from '../src/shared/protocol';
-import {AvatarTrack, PacketTiming} from '../src/screen/playback';
+import {AvatarTrack, SnapshotClock, PacketTiming} from '../src/screen/playback';
 import {Stamina} from '../src/shared/stamina';
 import {PhonePadelScreenApp} from '../src/screen/main';
 import {bindRoomCode,rememberCode,pastedCode} from '../src/ui/roomCode';
@@ -42,6 +42,38 @@ describe('online movement',()=>{
     expect(send).toHaveBeenCalledTimes(1);
     expect(sendSignal).not.toHaveBeenCalled();
     peer.pc={connectionState:'disconnected'};
+    peer.send(snap);
+    expect(sendSignal).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps top speed continuous at 60 Hz from 20 Hz samples and shows depth immediately',()=>{
+    const track=new AvatarTrack(),p={...vec};
+    for(let i=0;i<54;i++) {
+      const old=p.x;
+      if(i%3===0)track.receive(p,{...vec,x:i*6.8/60},.05,true);
+      track.advance(p,1/60,0,i===53?.08:0);
+      if(i>12) {
+        expect(p.x-old).toBeGreaterThan(.08);
+        expect(p.x-old).toBeLessThan(.14);
+      }
+    }
+    expect(p.z).toBeCloseTo(.08);
+  });
+
+  it('measures excess packet age across different browser time origins',()=>{
+    const clock=new SnapshotClock();
+    expect(clock.age(10000,100)).toBe(0);
+    expect(clock.age(10050,200)).toBeCloseTo(.05,2);
+    expect(clock.age(10100,201)).toBeLessThan(.001);
+    expect(clock.age(10150,501)).toBe(.12);
+    expect(clock.age(12000,2100)).toBe(0);
+  });
+
+  it('limits rescue snapshots when the direct channel is backed up',()=>{
+    const sendSignal=vi.fn();
+    const peer=new ScreenPeerLink('host',{sendSignal,relayReady:()=>true,onState:vi.fn(),onData:vi.fn(),onRtt:vi.fn()});
+    Object.assign(peer,{fast:{readyState:'open',bufferedAmount:90000}});
+    peer.send(snap);
     peer.send(snap);
     expect(sendSignal).toHaveBeenCalledTimes(1);
   });

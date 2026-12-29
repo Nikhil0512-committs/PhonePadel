@@ -1,3 +1,4 @@
+import { Footwork } from '../shared/footwork.js';
 import { imageUrl } from '../media.js';
 import { configureTurn } from '../shared/turn.client.js';
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
@@ -10,7 +11,7 @@ import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { previousCpu, previousRival } from './profile.js';
 import type { Encounter } from './commentary.js';
 import { OpponentRead } from './opponent.js';
-import { AvatarTrack, PacketTiming, ballAtFrame } from './playback.js';
+import { AvatarTrack, PacketTiming, SnapshotClock, ballAtFrame } from './playback.js';
 import { defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
@@ -196,6 +197,7 @@ export class PhonePadelScreenApp {
   private guestCorrection: Vec3 = { x: 0, y: 0, z: 0 };
   private guestTiming = new PacketTiming();
   private remoteTracks?:[AvatarTrack,AvatarTrack];
+  private snapshotClock?:SnapshotClock;
   private previousSample?:number;
   private lastSnapshotArrival=0;
   private localDepth=0;
@@ -643,6 +645,7 @@ export class PhonePadelScreenApp {
     this.guestTiming = new PacketTiming();
     this.remoteTracks=undefined;
     this.previousSample=undefined;
+    this.snapshotClock=undefined;
     this.lastSnapshotArrival=0;
     this.localDepth=0;
     this.p2Hand=this.p1Hand;
@@ -1175,6 +1178,7 @@ export class PhonePadelScreenApp {
   }
 
   private bumpRally(): void {
+    this.footwork?.forEach(stride=>stride.reset());
     this.momentum.clear();
     this.invalidateFlightPrediction();
     this.firstBounceZ = null;
@@ -1234,7 +1238,7 @@ export class PhonePadelScreenApp {
 
   /**
    * Estimates the historical rally state corresponding to when the player physically struck the ball,
-   * using ONLY sender-local detection latency (emitTime - strikeTime) + bounded one-way network RTT.
+   * using ONLY sender-local detection latency (emitTime - strikeTime) + bounded network travel time.
    * Never compares phone performance.now() directly to laptop performance.now()!
    */
   private resolveStrikeSnapshot(swing: SwingEvent, rttMs: number, slot: PlayerSlot = 1): {
@@ -1250,8 +1254,12 @@ export class PhonePadelScreenApp {
     const detMs = Number.isFinite(detRaw)
       ? Math.max(0, Math.min(GAME_CONFIG.timing.maxDetectionLatencyMs, detRaw))
       : 0;
-    const oneWayMs = Math.max(0, Math.min(GAME_CONFIG.timing.maxOneWayLatencyMs, rttMs * 0.5));
-    const targetScreenMs = performance.now() - detMs - oneWayMs;
+    // A guest acts on a host view that already travelled one way. Add
+    // both screen legs, but only the phone-to-screen half of its RTT.
+    const peer=slot===2 && this.mode==='online_1v1' ? Math.max(0,this.peerLink?.getRttMs()??0) : 0;
+    const phone=Math.min(GAME_CONFIG.timing.maxOneWayLatencyMs,Math.max(0,rttMs-peer)*.5);
+    const travel=Math.min(250,peer+phone);
+    const targetScreenMs = performance.now() - detMs - travel;
 
     let best: (typeof this.rallyHistory)[number] | null = null;
     let bestDiff = Infinity;
@@ -1746,7 +1754,9 @@ export class PhonePadelScreenApp {
     this.hudStateDirty = true;
   }
 
+  private footwork?:[Footwork,Footwork];
   private positionAvatarsForServe(): void {
+    this.footwork?.forEach(stride=>stride.reset());
     this.serveSeconds = GAME_CONFIG.rules.serveSeconds;
     this.advancing1 = this.advancing2 = false;
     const serveSpot = getServeSpot(this.rules);
@@ -2228,11 +2238,11 @@ export class PhonePadelScreenApp {
       this.audio.playFault();
       setTimeout(() => {
         if (this.phase === 'match' || this.phase === 'result') {
-          this.audio.playPoint(false);
+          if(outcome.scored) this.audio.playPoint(false);
         }
       }, 180);
     } else {
-      this.audio.playPoint(true);
+      if(outcome.scored) this.audio.playPoint(true);
     }
 
     this.courtScene.triggerCrowdCheer(this.rules.winner ? 1.0 : 0.85);
@@ -3042,7 +3052,7 @@ export class PhonePadelScreenApp {
             durationMs: s.durationMs,
           };
           if (!this.acceptIncomingSwing(incoming, 2)) return;
-          // resolveStrikeSnapshot converts round trips to one-way travel.
+          // Keep measured RTT for reach fallback. History accounts for each leg.
           const totalRtt = (this.peerLink?.getRttMs() ?? 0) + msg.rttMs;
           this.handleMatchSwing(2, incoming, totalRtt, msg.aimOverrideX);
           break;
@@ -3101,6 +3111,7 @@ export class PhonePadelScreenApp {
           this.analysis=new MatchAnalysis();
           this.remoteTracks=undefined;
           this.previousSample=undefined;
+          this.snapshotClock=undefined;
           this.localDepth=0;
           this.guestTiming=new PacketTiming();
           this.analysis.partial=!!(msg.score.p1||msg.score.p2||msg.rallyCount);
@@ -3177,6 +3188,7 @@ export class PhonePadelScreenApp {
         this.previousSample=msg.sampledAt;
         this.lastSnapshotArrival=performance.now();
         timing.sample(interval,this.lastSnapshotArrival/1000);
+        const age=(this.snapshotClock??=new SnapshotClock()).age(msg.sampledAt,this.lastSnapshotArrival);
         this.lastAppliedSnapSeq = msg.seq;
         this.lastSnapshotEvent = msg.eventSeq??0;
         if(msg.energy) this.guestEnergy=msg.energy;
@@ -3193,10 +3205,21 @@ export class PhonePadelScreenApp {
           this.ball.active = false;
           return;
         }
+        // Bring congested snapshots up to the normal playback time. Do not
+        // project across an unseen collision, rally change or new strike.
+        const remote:BallState={active:true,pos:{...msg.ballPos},vel:{...msg.ballVel},
+          topspin:msg.topspin,sidespin:msg.sidespin};
+        if(age>0 && this.ball.active && this.rallyId===msg.rallyId && this.ballFlightId===msg.ballFlightId) {
+          for(let left=age;left>1e-6;left-=GAME_CONFIG.ball.fixedDt) {
+            const step=stepBallPhysics(remote,Math.min(GAME_CONFIG.ball.fixedDt,left),
+              {glassWalls:this.ruleset==='padel_walls'});
+            if(step.events.length || !remote.active) break;
+          }
+        }
         const drift = Math.hypot(
-          msg.ballPos.x - this.ball.pos.x,
-          msg.ballPos.y - this.ball.pos.y,
-          msg.ballPos.z - this.ball.pos.z,
+          remote.pos.x - this.ball.pos.x,
+          remote.pos.y - this.ball.pos.y,
+          remote.pos.z - this.ball.pos.z,
         );
         // A brief packet gap at smash speed can account for over a metre.
         // Correct the simulation immediately, but preserve visual continuity
@@ -3204,34 +3227,34 @@ export class PhonePadelScreenApp {
         const threshold=GAME_CONFIG.online.hardSnapThresholdM + Math.min(.4,timing.jitter*9);
         if (!this.ball.active || msg.rallyId !== this.rallyId ||
             msg.ballFlightId !== this.ballFlightId || drift > threshold+.55 ||
-            this.ball.vel.y * msg.ballVel.y < -1 && msg.ballVel.y > 0 ||
-            this.ball.vel.z * msg.ballVel.z < -1) {
+            this.ball.vel.y * remote.vel.y < -1 && remote.vel.y > 0 ||
+            this.ball.vel.z * remote.vel.z < -1) {
           this.invalidateFlightPrediction();
           this.rallyId = msg.rallyId;
           this.ballFlightId = msg.ballFlightId;
           this.ball.active = true;
           this.guestCorrection = { x: 0, y: 0, z: 0 };
-          this.ball.pos = { ...msg.ballPos };
-          this.prevBallPos = { ...msg.ballPos };
-          this.ball.vel = { ...msg.ballVel };
-          this.ball.topspin = msg.topspin;
-          this.ball.sidespin = msg.sidespin;
+          this.ball.pos = { ...remote.pos };
+          this.prevBallPos = { ...remote.pos };
+          this.ball.vel = { ...remote.vel };
+          this.ball.topspin = remote.topspin;
+          this.ball.sidespin = remote.sidespin;
         } else if (drift > 0.04) {
           this.invalidateFlightPrediction();
           const b = drift>threshold ? 1 : GAME_CONFIG.online.softSnapBlend/(1+timing.jitter*12);
           // Move both interpolation endpoints together and ease out only the
           // visual displacement. Physics still receives the correction immediately.
           for (const axis of ['x', 'y', 'z'] as const) {
-            const delta = (msg.ballPos[axis] - this.ball.pos[axis]) * b;
+            const delta = (remote.pos[axis] - this.ball.pos[axis]) * b;
             this.ball.pos[axis] += delta;
             this.prevBallPos[axis] += delta;
             this.guestCorrection[axis] -= delta;
           }
-          this.ball.vel.x += (msg.ballVel.x - this.ball.vel.x) * b;
-          this.ball.vel.y += (msg.ballVel.y - this.ball.vel.y) * b;
-          this.ball.vel.z += (msg.ballVel.z - this.ball.vel.z) * b;
-          this.ball.topspin = msg.topspin;
-          this.ball.sidespin = msg.sidespin;
+          this.ball.vel.x += (remote.vel.x - this.ball.vel.x) * b;
+          this.ball.vel.y += (remote.vel.y - this.ball.vel.y) * b;
+          this.ball.vel.z += (remote.vel.z - this.ball.vel.z) * b;
+          this.ball.topspin = remote.topspin;
+          this.ball.sidespin = remote.sidespin;
         }
         break;
       }
@@ -3324,11 +3347,11 @@ export class PhonePadelScreenApp {
         this.audio.playFault();
         setTimeout(() => {
           if (this.phase === 'match' || this.phase === 'result') {
-            this.audio.playPoint(false);
+            if(msg.scored) this.audio.playPoint(false);
           }
         }, 180);
       } else {
-        this.audio.playPoint(true);
+        if(msg.scored) this.audio.playPoint(true);
       }
     } else if (msg.eventKind === 'clear') {
       this.courtScene.setFireLevel(0);
@@ -3420,7 +3443,10 @@ export class PhonePadelScreenApp {
       if(this.phase==='match' && this.remoteTracks) {
         const age=performance.now()-this.lastSnapshotArrival;
         const dir=this.p2MovementMode==='assisted' && this.ball.active && age<150 ? this.lastGuestMoveSent : 0;
-        this.localDepth=dir ? Math.max(-.25,Math.min(.25,this.localDepth-dir*baseDt*GAME_CONFIG.hitting.assistedDepthSpeedMps)) : 0;
+        const pace=GAME_CONFIG.hitting.assistedDepthSpeedMps;
+        const lead=Math.min(.42,pace*(.04+(this.peerLink?.getRttMs()??0)/1000));
+        this.localDepth=dir ? Math.max(-lead,Math.min(lead,this.localDepth-dir*baseDt*pace))
+          : this.ball.active ? this.localDepth*Math.exp(-baseDt*18) : 0;
         this.remoteTracks[0].advance(this.p1Pos,baseDt,this.guestTiming.jitter);
         this.remoteTracks[1].advance(this.p2Pos,baseDt,this.guestTiming.jitter,this.localDepth);
         if(this.p2MovementMode==='assisted' && this.ball.active) {
@@ -3850,21 +3876,12 @@ export class PhonePadelScreenApp {
     const clampX = (x: number) => Math.max(-maxAvatarX, Math.min(maxAvatarX, x));
     const clampAbsZ = (absZ: number, minAbsZ: number) => Math.max(minAbsZ, Math.min(maxAvatarAbsZ, absZ));
 
-    const moveTo = (pos: Vec3, targetX: number, targetZ: number, speedMps: number): number => {
-      const tx = clampX(targetX);
-      const tz = targetZ;
-      const dx = tx - pos.x;
-      const dz = tz - pos.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.015) {
-        pos.x = tx;
-        pos.z = tz;
-        return 0;
-      }
-      const step = Math.min(dist, speedMps * dt);
-      pos.x += (dx / dist) * step;
-      pos.z += (dz / dist) * step;
-      return step / Math.max(0.0001, dt);
+    const feet=this.footwork??=[new Footwork(),new Footwork()];
+    const moveTo = (pos:Vec3,targetX:number,targetZ:number,speed:number) => {
+      const stride=feet[pos===this.p1Pos?0:1];
+      const result=stride.move(pos,clampX(targetX),targetZ,speed,dt);
+      pos.x=clampX(pos.x);
+      return result;
     };
 
     const contactDepth = () => Math.abs(this.firstBounceZ ?? this.nextLanding(isWall).pos.z);
@@ -3990,11 +4007,13 @@ export class PhonePadelScreenApp {
           p2TargetX = serving ? spot.x : -spot.x;
           p2TargetZ = serving ? spot.z : -(GAME_CONFIG.court.halfLength - 0.15);
         } else if (this.ball.active && this.rules.lastHitter === 1) {
-          if (this.cpuMoveDelayMs > 0) {
+          // Starting a stride now takes 95 ms. Begin the ramp half a stride earlier.
+          if (this.cpuMoveDelayMs > 46) {
             this.cpuMoveDelayMs -= dt * 1000;
             p2TargetX = this.p2Pos.x;
             p2TargetZ = this.p2Pos.z;
           } else {
+            this.cpuMoveDelayMs=0;
             const canEnterKitchen =
               this.rules.bouncedInOpponentHalf;
             const minAbsZ = canEnterKitchen ? 1.4 : GAME_CONFIG.court.kitchenDepth + 0.48;
@@ -4725,6 +4744,7 @@ export class PhonePadelScreenApp {
               </div>
 
               <div class="settings-list">
+                ${this.mode==='wall_rally'?'':'<small>Only the server scores. Win a return rally to take the serve. Win by 2.</small>'}
                 <div class="setup-choice"><span>Movement</span>${movementPicker(this.movementMode,'tv')}</div>
                 ${this.courtScene.graphicsPicker}
                 ${
@@ -5039,7 +5059,7 @@ ${this.mode === 'online_1v1' ? '' : `
       this.overlayRoot.innerHTML = `
         <div class="overlay-backdrop">
           <div class="panel-card narrow" style="width:min(620px,100%)">
-            <div class="section-label">${myName} vs ${oppName} · ${this.ruleset === 'padel_walls' ? 'Padel Glass' : 'Classic'} · First to ${this.targetScore}</div>
+            <div class="section-label">${myName} vs ${oppName} · ${this.ruleset === 'padel_walls' ? 'Padel Glass' : 'Classic'} · To ${this.targetScore} · Win by 2</div>
             <h2 style="margin:0;font-size:3rem;color:${won ? '#38e29d' : '#ff6b4a'}">${won ? 'You Win!' : `${oppName} Wins`}</h2>
             <button class="profile-link" data-account id="xp-result"></button>
             ${unlockHint(xp())}

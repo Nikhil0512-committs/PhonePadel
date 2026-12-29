@@ -147,7 +147,24 @@ export class CourtScene {
   })();
   get graphicsPicker() {return graphicsPicker(this.quality);}
   chooseGraphics(value:string) {
-    this.quality=quality(value);
+    const next=quality(value);
+    // MSAA is fixed at context creation. Recreate only across the Low boundary.
+    if ((next==='Low') !== (this.quality==='Low')) {
+      const previous=this.renderer;
+      this.renderer=this.makeRenderer(next==='Low',previous.toneMappingExposure);
+      previous.domElement.replaceWith(this.renderer.domElement);
+      this.scene.traverse(o=>{
+        if(o instanceof THREE.DirectionalLight && o.shadow.map) {
+          o.shadow.map.dispose();
+          o.shadow.map=null;
+        }
+      });
+      previous.dispose();
+      previous.forceContextLoss();
+      this.lastShadowMs=-Infinity;
+      this.warmEffects=true;
+    }
+    this.quality=next;
     try {localStorage.setItem('phonepadel.graphics',this.quality);} catch { /* session only */ }
     this.pendingScale=undefined;
     this.shakeStrength=0;
@@ -157,9 +174,9 @@ export class CourtScene {
     this.effectLevel=this.minimumLoad;
     this.resizeRenderer();
   }
-  private get minimumLoad() {return this.quality==='Performance'?2:this.quality==='Balanced'?1:0;}
+  private get minimumLoad() {return this.quality==='Low'?3:this.quality==='Performance'?2:this.quality==='Balanced'?1:0;}
 
-  readonly renderer: THREE.WebGLRenderer;
+  renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
 
@@ -221,15 +238,20 @@ export class CourtScene {
   private desiredTheme: CourtTheme = 'sakura';
   private onArenaStatus?: (theme: CourtTheme, loading: boolean, failed?: boolean) => void;
 
+  private makeRenderer(low:boolean,exposure:number) {
+    const renderer=new THREE.WebGLRenderer({antialias:!low,powerPreference:'high-performance'});
+    renderer.shadowMap.enabled=!low;
+    renderer.shadowMap.autoUpdate=false;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=exposure;
+    return renderer;
+  }
+
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer=this.makeRenderer(this.quality==='Low',1.08);
     this.effectLevel=this.minimumLoad;
     this.resizeRenderer();
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -862,7 +884,7 @@ export class CourtScene {
   }
 
   triggerShake(amount: number): void {
-    if(this.quality!=='Performance') this.shakeStrength = Math.max(this.shakeStrength, amount*.5);
+    if(this.minimumLoad<2) this.shakeStrength = Math.max(this.shakeStrength, amount*.5);
   }
 
   spawnBounceRipple(pos: Vec3, colorHex = '#ffe938'): void {
@@ -1134,7 +1156,7 @@ export class CourtScene {
             }
           : { pos: GAME_CONFIG.camera.singlesPos, look: GAME_CONFIG.camera.singlesLookAt };
     const focus=Math.sign(params.focusX)*Math.max(0,Math.abs(params.focusX)-.2);
-    const shiftX = tutorialView ? 0 : focus * GAME_CONFIG.camera.followXFactor * (this.quality==='Performance'?.4:.8);
+    const shiftX = tutorialView ? 0 : focus * GAME_CONFIG.camera.followXFactor * (this.minimumLoad>=2?.4:.8);
     // Give the near baseline enough room for the serving arm and feet.
     const clearance=!tutorialView && this.mode==='match' && !params.partners ? .8 : 0;
     this.cameraTargetPos.set(camCfg.pos.x+shiftX,camCfg.pos.y,camCfg.pos.z+Math.sign(camCfg.pos.z)*clearance);
@@ -1927,7 +1949,7 @@ export class CourtScene {
   private resizeRenderer(): void {
     const { innerWidth: w, innerHeight: h, devicePixelRatio } = window;
     // Bound fragment work on high-DPI and 4K displays. HUD text remains native resolution.
-    const pixels=this.quality==='Performance'?1_550_000:this.quality==='Balanced'?2_250_000:
+    const pixels=this.quality==='Low'?921_600:this.quality==='Performance'?1_550_000:this.quality==='Balanced'?2_250_000:
       this.quality==='Ultra'?4_200_000:3_200_000;
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(pixels / Math.max(1, w * h)));
     this.renderer.setDrawingBufferSize(w, h, ratio*this.renderScale);

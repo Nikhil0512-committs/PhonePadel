@@ -65,34 +65,62 @@ export function contacts(a:Frame,b:Frame): Contact[] {
   return list;
 }
 
-// Keep remote footwork moving between packets. Never extrapolate through a
-// serve reset, a large time gap or more than one normal snapshot interval.
+// Buffer positions in host time. A late burst appends samples without
+// moving either avatar until the display clock advances.
 export class AvatarTrack {
-  private sample?:Vec3;
-  private age=0;
-  private vx=0;
-  private vz=0;
+  private frames:{time:number;pos:Vec3}[]=[];
+  private clock=new PacketTiming();
+  private cursor=0;
+  private cadence=.05;
+  private preview=0;
+  private active=false;
 
-  receive(display:Vec3, next:Vec3, seconds:number, active:boolean) {
-    const prev=this.sample;
-    this.sample={...next};
-    this.age=0;
-    const reset=!prev || seconds<=0 || seconds>.25 ||
-      Math.hypot(next.x-display.x,next.z-display.z)>1.8;
-    if(reset) Object.assign(display,next);
-    this.vx=!reset && active ? (next.x-prev.x)/seconds : 0;
-    this.vz=!reset && active ? (next.z-prev.z)/seconds : 0;
+  receive(display:Vec3,next:Vec3,seconds:number,active:boolean) {
+    const last=this.frames.at(-1);
+    if(!last || seconds<=0 || seconds>.25 || this.active!==active ||
+       Math.hypot(next.x-last.pos.x,next.z-last.pos.z)>1.8) {
+      this.frames=[{time:0,pos:{...next}}];
+      this.cursor=this.preview=0;
+      this.active=active;
+      this.clock=new PacketTiming();
+      Object.assign(display,next);
+      return;
+    }
+    this.cadence+=.25*(Math.min(seconds,.075)-this.cadence);
+    this.frames.push({time:last.time+seconds,pos:{...next}});
+    if(this.frames.length>12) this.frames.shift();
   }
 
   advance(display:Vec3,dt:number,jitter:number,localDepth=0) {
-    if(!this.sample) return;
-    this.age+=dt;
-    const look=Math.min(.055,this.age);
-    const k=1-Math.exp(-dt/(.022+Math.min(.03,jitter)));
-    const depthBlend=localDepth ? 1-Math.exp(-dt/.013) : k;
-    const x=this.sample.x+Math.max(-.32,Math.min(.32,this.vx*look));
-    const z=this.sample.z+Math.max(-.32,Math.min(.32,localDepth || this.vz*look));
-    display.x+=(x-display.x)*k;
-    display.z+=(z-display.z)*depthBlend;
+    const latest=this.frames.at(-1);
+    if(!latest || dt<=0) return;
+    this.clock.jitter=jitter;
+    this.cursor=this.clock.advance(this.cursor,latest.time,dt,this.cadence);
+    while(this.frames.length>2 && this.frames[1]!.time<=this.cursor) this.frames.shift();
+    const a=this.frames[0]!,b=this.frames[1]??a;
+    const t=a===b?1:Math.max(0,Math.min(1,(this.cursor-a.time)/(b.time-a.time)));
+    const x=a.pos.x+(b.pos.x-a.pos.x)*t, z=a.pos.z+(b.pos.z-a.pos.z)*t;
+    // Limit a catch-up after a network stall. Apply local input outside the
+    // interpolation buffer and decay it gradually when the button is released.
+    const dx=x-display.x,dz=z-(display.z-this.preview);
+    const k=Math.min(1,dt*9/Math.max(.001,Math.hypot(dx,dz)));
+    display.x+=dx*k;
+    display.z+=dz*k+localDepth-this.preview;
+    this.preview=localDepth;
+  }
+}
+
+// Browser clock origins differ. Remove the shortest observed transit offset
+// and compensate only excess queueing, preserving normal one-way latency.
+export class SnapshotClock {
+  private floor=Infinity;
+  private arrival=-Infinity;
+  age(stamp:number|undefined,now:number) {
+    if(stamp===undefined || !Number.isFinite(stamp)) return 0;
+    const offset=now-stamp;
+    const elapsed=now-this.arrival;
+    this.floor=elapsed>.5*1000 || elapsed<0 ? offset : Math.min(offset,this.floor+elapsed*.006);
+    this.arrival=now;
+    return Math.min(.12,Math.max(0,offset-this.floor)/1000);
   }
 }

@@ -23,7 +23,7 @@ import {
 } from '../shared/protocol.js';
 import { ControllerRtcLink } from '../shared/rtcPeer.js';
 import {
-  SwingDetector, type ResponseMode,
+  SwingDetector, SwingPhase, type ResponseMode,
   buildDirectionalCalibration,
   computeNeutralCalibration,
   createDefaultCalibration,
@@ -693,6 +693,7 @@ class ControllerApp {
       const state=this.gameState;
       this.detector.setSoftTouchEnabled(this.step==='ready' && this.joined && !this.toolsOpen &&
         (state?.phase==='wall_rally' || (state?.phase==='match' && state.rallyCount>0)));
+      const previousPhase=this.detector.getPhase();
       const { processed, swing:raw } = this.detector.processSampleWithDiagnostics(sample);
       const swing=raw && this.responseMode==='balanced' && this.step==='ready' && this.joined &&
         this.gameState?.phase==='match' && this.gameState.rallyCount>0
@@ -707,7 +708,9 @@ class ControllerApp {
       }
       if(this.step==='ready' && this.joined && !this.toolsOpen && this.rtc.isOpen() &&
           (state?.phase==='match' || state?.phase==='wall_rally' || state?.phase==='tutorial' || state?.phase==='test_lab')) {
-        const packet=this.wrist.sample(processed);
+        const starting=previousPhase!==SwingPhase.FORWARD_SWING &&
+          this.detector.getPhase()===SwingPhase.FORWARD_SWING;
+        const packet=this.wrist.sample(processed,starting);
         if(packet) this.rtc.sendPose(packet);
       }
       if(this.debugView.capturing)

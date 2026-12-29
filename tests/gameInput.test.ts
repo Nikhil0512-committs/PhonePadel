@@ -131,6 +131,18 @@ it.each(Object.entries(shotPresets))('accepts a live %s when network history is 
   }
 });
 
+it('rewinds the guest by both peer legs and one phone leg',()=>{
+  const app=game(2);
+  app.peerLink={getRttMs:()=>80};
+  const now=vi.spyOn(performance,'now').mockReturnValue(1000);
+  try {
+    app.recordRallySnapshot(790);
+    app.ball.pos.z=-5.2;
+    app.recordRallySnapshot(810);
+    expect(app.resolveStrikeSnapshot(swing,120,2).ballPos.z).toBeCloseTo(-5.1);
+  } finally {now.mockRestore();}
+});
+
 it('interpolates phone strike time between same-flight frames without crossing bounces',()=>{
   const app=game();
   const now=vi.spyOn(performance,'now').mockReturnValue(1000);

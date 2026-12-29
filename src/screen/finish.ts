@@ -46,7 +46,7 @@ export function shadowFalloff() {
   return map;
 }
 
-const options=['Auto','Performance','Balanced','Ultra'] as const;
+const options=['Auto','Low','Performance','Balanced','Ultra'] as const;
 export type Quality=typeof options[number];
 export function quality(value:string|null):Quality {
   return options.find(q=>q===value)??'Auto';

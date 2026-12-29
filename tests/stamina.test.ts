@@ -62,7 +62,7 @@ it('limits fatigue, restores energy between points and retains match wear',()=>{
   expect(new Stamina('jake').percent).toBe(100);
 });
 
-it('slows human and CPU recovery steps but leaves fresh movement intact',()=>{
+it('accelerates both players progressively and scales their first steps with fatigue',()=>{
   const speeds=(tired:boolean)=>{
     const stamina={1:new Stamina('jake'),2:new Stamina('ryan')};
     if(tired) for(const m of Object.values(stamina)) m.rally(90,220);
@@ -75,7 +75,8 @@ it('slows human and CPU recovery steps but leaves fresh movement intact',()=>{
     return [app.p1Speed,app.p2Speed];
   };
   const fresh=speeds(false), tired=speeds(true);
-  expect(fresh[0]).toBeCloseTo(GAME_CONFIG.hitting.autoRunSpeedMps);
+  expect(fresh[0]).toBeGreaterThan(0);
+  expect(fresh[0]).toBeLessThan(GAME_CONFIG.hitting.autoRunSpeedMps);
   for(let i=0;i<2;i++) expect(tired[i]).toBeCloseTo(fresh[i]!*.2);
 });
 
@@ -83,7 +84,7 @@ it('tracks active doubles seats independently, including bots, and freezes spect
   for(const king of [false,true]){
     const g=new DoublesGame({target:5,bots:!king,king,theme:'sakura',difficulty:'easy'},
       ['jake','marcus','maya','ryan']);
-    expect(g.stamina.map(m=>m.max)).toEqual([100,108,102,104]);
+    expect(g.stamina.map(m=>m.max)).toEqual([100,121,105,113]);
     g.swing(0,{seq:1,time:1,power:.64,side:'forehand',faceAngle:.3,lift:.25});
     for(let i=0;i<96;i++)g.step();
     const energy=g.frame().energy!;
@@ -110,6 +111,13 @@ it('validates energy updates without breaking older snapshots',()=>{
   expect(decode(undefined)).toBeUndefined();
 });
 
+it('separates endurance and pace under identical work',()=>{
+  const basic=new Stamina('jake'),elite=new Stamina('axel');
+  for(const player of [basic,elite])player.rally(15,60);
+  expect(elite.percent-basic.percent).toBeGreaterThan(20);
+  expect(elite.speedFactor-basic.speedFactor).toBeGreaterThan(.18);
+});
+
 it('starts with two picks, grants sweet savings and uses character passives',()=>{
   expect(Object.keys(unlockXP).filter(k=>unlockXP[k as keyof typeof unlockXP]===0)).toEqual(['jake','maya']);
   const normal=new Stamina('ryan'),sweet=new Stamina('ryan'),kai=new Stamina('kai'),axel=new Stamina('axel');
@@ -118,7 +126,8 @@ it('starts with two picks, grants sweet savings and uses character passives',()=
   const baseline=new Stamina('kai');
   for(let i=0;i<10;i++){kai.contact(.9,'volley');baseline.contact(.9,'drive');}
   expect(kai.percent).toBeGreaterThan(baseline.percent);
-  axel.rally(120,0);
+  axel.rally(axel.max*.7/.65,0);
+  expect(axel.percent).toBe(30);
   const before=axel.percent;
   for(let i=0;i<10;i++)axel.contact(1,'slice');
   expect(before-axel.percent).toBeLessThan(17);

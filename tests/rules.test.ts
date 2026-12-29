@@ -214,6 +214,8 @@ describe('pickleball rules', () => {
     expect(p1SideOut.headline).toContain('SIDE OUT');
 
     const p2SideOut = describePointOutcome(sideOut, 2);
+    expect(p1SideOut.headline).toContain('NO POINT');
+    expect(p2SideOut.headline).toContain('NO POINT');
     expect(p2SideOut.tone).toBe('sideout');
     expect(p2SideOut.headline).toContain('YOUR SERVE');
     expect(p2SideOut.detail.toLowerCase()).not.toContain('fault');

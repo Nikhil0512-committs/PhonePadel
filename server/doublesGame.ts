@@ -1,3 +1,4 @@
+import { Footwork } from '../src/shared/footwork.js';
 import { Stamina } from '../src/shared/stamina.js';
 import { GAME_CONFIG as cfg } from '../src/shared/config.js';
 import { team, type Frame, type Options } from '../src/shared/doubles.js';
@@ -29,6 +30,7 @@ export class DoublesGame {
   private until = 0;
   private lastShot = 0;
   private momentum = new VolleyMomentum();
+  private readonly feet=Array.from({length:4},()=>new Footwork());
   private advancing = [false,false,false,false];
   private hit: Frame['hit'] = null;
   private bounce: Frame['bounce'] = null;
@@ -66,6 +68,7 @@ export class DoublesGame {
     this.pending.clear();
     this.momentum.clear();
     this.advancing.fill(false);
+    this.feet.forEach(stride=>stride.reset());
     this.landing = null;
   }
   private finish(result: PointOutcome) {
@@ -82,7 +85,7 @@ export class DoublesGame {
       }
       this.second = !this.second;
     }
-    this.notice = (result.scored ? 'Point' : this.second ? 'Second server' : 'Side out') + ' · ' + result.reason;
+    this.notice = (result.scored ? 'Point +1' : this.second ? 'No point · Second server' : 'No point · Side out') + ' · ' + result.reason;
     this.until = this.time + 1.45;
     this.reset();
   }
@@ -140,9 +143,7 @@ export class DoublesGame {
     const safeDepth = !this.rules.bouncesSinceLastHit ? Math.max(depth,cfg.court.kitchenDepth+.22) : depth;
     const z = end(i) * (this.move[i] ? (this.move[i]! > 0 ? 7.45 : .85) : safeDepth);
     const speed = this.options.bots && i>=2 ? cfg.ai[this.options.difficulty].moveSpeedMps : cfg.hitting.autoRunSpeedMps;
-    const k = Math.min(1,speed*this.pace[i]!*this.stamina[i]!.speedFactor*dt/Math.max(.001,Math.hypot(x-p.x,z-p.z)));
-    p.x += (x-p.x)*k;
-    p.z += (z-p.z)*k;
+    this.feet[i]!.move(p,x,z,speed*this.pace[i]!*this.stamina[i]!.speedFactor,dt);
   }
   step() {
     if (this.paused || this.rules.winner) return;
