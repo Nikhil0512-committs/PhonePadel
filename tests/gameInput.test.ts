@@ -32,6 +32,33 @@ function game(slot = 1) {
 }
 
 describe('phone inputs', () => {
+  it.each([1,2])('keeps diagonal and exhausted swings inside paddle reach for P%i',slot=>{
+    const app=game(slot),meter=new Stamina('jake');
+    app.stamina={[slot]:meter};
+    const p=slot===1?app.p1Pos:app.p2Pos;
+    const hit=(x:number,z:number)=>app.measureTimingToAvatar(p,slot,250,{...app.ball.pos,x,z:p.z-z*Math.sign(p.z)}).valid;
+    expect(hit(1.2,0)).toBe(true);
+    expect(hit(1.2,1.1)).toBe(false);
+    expect(hit(0,2.2)).toBe(false);
+    for(let i=0;i<75;i++){meter.rally(12,40);meter.endRally();}
+    expect(hit(1.2,0)).toBe(false);
+    expect(hit(.4,.45)).toBe(true);
+  });
+
+  it('rejects an old contact after an exhausted player has been passed',()=>{
+    const app=game(),meter=new Stamina('jake');
+    app.stamina={1:meter};
+    for(let i=0;i<75;i++){meter.rally(12,40);meter.endRally();}
+    app.rules.bouncedInOpponentHalf=true;
+    app.resolveStrikeSnapshot=()=>({avatarPos:app.p1Pos,ballPos:{...app.ball.pos},ballVel:app.ball.vel,usedHistory:true});
+    const previous=app.resolveStrikeSnapshot();
+    app.resolveStrikeSnapshot=()=>previous;
+    app.ball.pos.z=7.2;
+    app.handleMatchSwing(1,swing,240);
+    expect(app.rules.lastHitter).toBe(2);
+    expect(app.sendHostBallEvent).not.toHaveBeenCalled();
+  });
+
   it('filters redundant packets but accepts restarted sequences', () => {
     const app = game();
     expect(app.acceptIncomingSwing(swing)).toBe(true);

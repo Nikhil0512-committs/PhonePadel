@@ -324,7 +324,7 @@ export class DoublesClient {
       return;
     }
     const pairing=`<div class="duo-pair">${this.qr&&!this.paired?`<img width="104" height="104" src="${this.qr}" alt="Pair phone">`:''}
-      <div>${this.paired?'Phone paired':'Your phone only · '+this.phone}<br>Space to swing · A/D to aim${this.movement==='assisted'?' · W/S to move':''}</div></div>`;
+      <div>${this.paired?'Phone paired':'Scan with your camera to swing · Phone code '+this.phone}<br>Keyboard · Space to swing, A/D to aim${this.movement==='assisted'?' · W/S to move':''}</div></div>`;
     const busy=this.status.endsWith('…');
     let body='';
     if(!l) body=`<h2>Play with friends</h2>
@@ -433,6 +433,8 @@ export class DoublesClient {
     this.scene.update({dt:Math.min(dt,.06),paused:f.paused,ballActive:true,ballPos:ball,ballTrailEnabled:!f.rules.awaitingServe,
       landingPos:f.landing,landingInBounds:!!f.landing && isInBounds(f.landing.x,f.landing.z),
       timingRingState:l.king && l.me%2?'hidden':f.cover!==l.me?'approaching':near?'perfect':'window',timingRingProgress:1,
+      turnPosition:f.paused || f.rules.winner || f.notice ? undefined :
+        avatars[f.rules.awaitingServe ? f.server : f.cover]?.pos,
       serveHighlight:f.rules.awaitingServe?{server:f.rules.server,side:f.right?'right':'left'}:null,
       p1Pos:one.pos,p2Pos:two.pos,p1Speed:one.speed,p2Speed:two.speed,p1VelX:one.vx,p2VelX:two.vx,
       partners:l.king?undefined:[avatars[1-j]!,avatars[3-j]!],focusX:ball.x*.25});

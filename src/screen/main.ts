@@ -1897,7 +1897,11 @@ export class PhonePadelScreenApp {
     let timingInfo = this.measureTimingToAvatar(snap.avatarPos, slot, timingRtt, snap.ballPos, snap.ballVel);
     // A latency estimate can place the swing before contact. Check the live
     // pose before queuing or missing, using normal reach and no extra allowance.
-    if (!buffered && snap.usedHistory && (!timingInfo.valid || snap.ballPos.z*oppDirSign<=0)) {
+    // A valid older pose must not let an exhausted player return a ball
+    // that is now well outside the visible paddle arc.
+    const reach=this.stamina?.[slot].reachFactor??1;
+    const staleContact=reach<1 && Math.hypot(this.ball.pos.x-avatarPos.x,this.ball.pos.z-avatarPos.z)>1.95*reach;
+    if (!buffered && snap.usedHistory && (staleContact || !timingInfo.valid || snap.ballPos.z*oppDirSign<=0)) {
       snap=live;
       timingInfo=this.measureTimingToAvatar(avatarPos,slot,0);
     }
@@ -1906,7 +1910,8 @@ export class PhonePadelScreenApp {
       const stillApproaching =
         this.ball.vel.z * oppDirSign > 0.3 &&
         (avatarPos.z - this.ball.pos.z) * oppDirSign > 0;
-      if (stillApproaching && Math.abs(avatarPos.z - this.ball.pos.z) < 5.2) {
+      if (stillApproaching && Math.hypot(avatarPos.x-this.ball.pos.x,avatarPos.z-this.ball.pos.z)
+          < 2.05*(this.stamina?.[slot].reachFactor??1)) {
         const entry = {
           swing,
           rttMs,
@@ -2082,7 +2087,7 @@ export class PhonePadelScreenApp {
     const timingInfo = this.measureTimingToAvatar(snap.avatarPos, 1, timingRtt, snap.ballPos, snap.ballVel);
     if (!timingInfo.valid) {
       const stillApproaching = this.ball.vel.z > 0.3 && this.ball.pos.z < this.p1Pos.z;
-      if (stillApproaching && Math.abs(this.p1Pos.z - this.ball.pos.z) < 5.0) {
+      if (stillApproaching && Math.hypot(this.p1Pos.x-this.ball.pos.x,this.p1Pos.z-this.ball.pos.z)<2.05) {
         this.bufferedSwing = {
           swing,
           rttMs,
@@ -2165,7 +2170,10 @@ export class PhonePadelScreenApp {
     const zSign = slot === 1 ? 1 : -1;
     const distZ = (avatarPos.z - ballPos.z) * zSign; // > 0 means approaching
     const dx = Math.abs(ballPos.x - avatarPos.x);
-    const dist3d = Math.hypot(dx, ballPos.z - avatarPos.z);
+    // Neither favorable timing nor latency can extend the paddle.
+    const reach=this.stamina?.[slot].reachFactor??1;
+    if(Math.hypot(dx/h.playerReachX,distZ/h.playerReachZ)>reach || distZ<-.78*reach)
+      return {valid:false,offsetMs:999,label:'MISS'};
     const vzToward = ballVel.z * zSign;
 
     // Require ball to be approaching or right beside player (do not hit ball flying briskly away!).
@@ -2184,12 +2192,9 @@ export class PhonePadelScreenApp {
       const timeToReachSec = distZ / vzToward;
       offsetMs = -timeToReachSec * 1000;
     } else {
-      offsetMs = dist3d < 2.0 ? 0 : 999;
+      offsetMs = 0;
     }
 
-    if (dx > h.playerReachX + 0.25 || Math.abs(distZ) > h.playerReachZ + 1.0) {
-      return { valid: false, offsetMs: 999, label: 'MISS' };
-    }
 
     const evalRes = evaluateTiming(
       offsetMs,
@@ -2222,6 +2227,8 @@ export class PhonePadelScreenApp {
 
   private applyPointOutcome(outcome: PointOutcome, landing?:Vec3): void {
     this.analysis?.endRally();
+    this.stamina?.[1].endRally();
+    this.stamina?.[2].endRally();
     this.ball.active = false;
     this.bumpRally();
     this.courtScene.setFireLevel(0);
@@ -3624,6 +3631,10 @@ export class PhonePadelScreenApp {
       landingInBounds,
       timingRingState,
       timingRingProgress,
+      turnPosition: showServePreview ? (isTutorial || curServer===1 ? this.p1Pos : this.p2Pos)
+        : this.ball.active && this.phase==='match'
+          ? ((this.isOnlineGuest ? this.ball.vel.z>0 : this.rules.lastHitter===2) ? this.p1Pos : this.p2Pos)
+          : isWallMode && ballComingToViewer ? this.p1Pos : undefined,
       serveHighlight: showServePreview
         ? { server: isTutorial ? 1 : curServer, side: isTutorial ? 'right' : (this.isOnlineGuest ? this.guestServeSide : getServeSide(this.rules)) }
         : null,
@@ -4088,8 +4099,8 @@ export class PhonePadelScreenApp {
     if (
       this.cpuMoveDelayMs <= 0 &&
       this.ball.pos.y >= 0.13 &&
-      distZ <= cpuCfg.reachZ &&
-      distX <= cpuCfg.reachX &&
+      distZ <= cpuCfg.reachZ && distX <= cpuCfg.reachX &&
+      Math.hypot(distZ,distX) <= GAME_CONFIG.hitting.playerReachX*(this.stamina?.[2].reachFactor??1) &&
       this.ball.pos.y <= 2.3
     ) {
       const legality = checkHitLegality(
@@ -4588,6 +4599,19 @@ export class PhonePadelScreenApp {
         ? `<div class="qr-box lobby-qr-box"><img src="${this.qrDataUrl}" alt="Join room ${this.roomCode}" /></div>`
         : `<div class="qr-box lobby-qr-box" style="width:212px;height:212px;display:flex;align-items:center;justify-content:center;color:#0a2030;font-weight:800">Connecting...</div>`;
 
+      const phoneGuide=p1?.connected ? `
+        <div class="paired-badge">✓</div>
+        <strong>${p1.ready?'Paddle ready':'Phone connected'}</strong>
+        <p class="setup-phone">${p1.ready?'Watch the court. The glowing arrow marks the next hitter.':'On your phone, allow motion and set your grip, or choose tap controls.'}</p>
+        <small data-phone-status>${phoneLink.text || 'Connected'}</small>` : `
+        <strong>Swing your phone to hit</strong>
+        ${qrBlock}
+        <div class="room-code-big">${this.roomCode || '----'}</div>
+        <ol class="pair-steps"><li>Scan with your phone camera.</li>
+        <li>Open the link and tap Connect.</li>
+        <li>Allow motion and set your grip.</li></ol>
+        <details class="pair-help"><summary>Can’t scan?</summary>Open <b>${location.host}/controller</b> on your phone and enter the four letters above.</details>`;
+      const keyboardGuide='<div class="keyboard-guide">Or use the keyboard<br><kbd>Space</kbd> Swing &nbsp; <kbd>A</kbd> <kbd>D</kbd> Aim</div>';
       const charStripHtml = GAME_CONFIG.characters
         .map(
           (c) => `
@@ -4637,10 +4661,8 @@ export class PhonePadelScreenApp {
               </div>
 
               <div class="panel-card qr-card">
-                <div class="section-label">Scan with YOUR Phone</div>
-                ${qrBlock}
-                <div class="room-code-big" style="font-size:2.4rem">${this.roomCode || '----'}</div>
-                <span class="lobby-pill ${p1?.connected ? 'live' : ''}">${p1?.connected ? `📱 <span data-phone-status>${phoneLink.text || 'Connected'}</span>` : 'Or play with keyboard'}</span>
+                <div class="section-label">Your paddle · Optional</div>
+                ${phoneGuide}${keyboardGuide}
               </div>
             </div>
           </div>
@@ -4686,6 +4708,7 @@ export class PhonePadelScreenApp {
                 <button class="chip-btn" data-customize>Customize</button>${ruleButton}</div>
               </div>
 
+              <div class="setup-guide">${this.mode==='online_1v1'?'Invite a friend or enter their code below. Each player uses their own screen.':this.mode==='wall_rally'?'Practise solo against a wall. Try to keep the ball in play.':'Start a match with the defaults or choose a player below.'}</div>
               <div class="mode-tabs">
                 <button type="button" class="mode-tab ${this.mode === 'match' ? 'active' : ''}" id="pick-match">Vs AI</button>
                 <button type="button" class="mode-tab ${this.mode === 'online_1v1' ? 'active' : ''}" id="pick-online">Online 1v1</button>
@@ -4797,7 +4820,7 @@ ${this.mode === 'online_1v1' ? '' : `
 
               <div class="play-row" style="margin-top:auto">
                 <button type="button" class="btn btn-primary" id="btn-start" ${this.mode==='online_1v1' && (!this.guestConnected || !this.guestReady)?'disabled':''} style="padding:14px 20px;font-size:1.12rem">
-                  ${this.mode === 'wall_rally' ? 'Play Wall Rally' : this.mode === 'online_1v1' ? (!this.guestConnected?'Waiting for friend':this.guestReady?'Start 1v1':'Friend getting ready') : 'Play match'}
+                  ${this.mode === 'wall_rally' ? 'Start practice' : this.mode === 'online_1v1' ? (!this.guestConnected?'Waiting for friend':this.guestReady?'Start 1v1':'Friend getting ready') : 'Start match'}
                 </button>
                 <button type="button" class="btn btn-outline btn-compact" id="btn-tutorial" style="padding:0 14px">Tutorial</button>
               </div>
@@ -4812,13 +4835,11 @@ ${this.mode === 'online_1v1' ? '' : `
                 `<div class="skill-stat">${name}<span><i style="width:${value*10}%"></i></span>${value}</div>`).join('')}
             </aside>
             <div class="panel-card qr-card" style="gap:10px">
-              <div class="section-label">Phone Controller</div>
-              ${p1?.connected ? `<div class="paired-badge">✓</div><strong>Phone paired</strong>
-                <p data-phone-status class="setup-phone">${phoneLink.text || 'Connected'}</p>
-                <details class="pair-again" ${pairingOpen?"open":""}><summary>Show pairing code</summary>${qrBlock}<div class="room-code-big">${this.roomCode}</div></details>` :
-              `${qrBlock}<div class="room-code-big">${this.roomCode || '----'}</div>
-              <p class="setup-phone">Scan to use your phone as a paddle, or play with the keyboard.</p>`}
-              <details class="lobby-details" ${sensors?'open':''} style="width:100%;text-align:left">
+              <div class="section-label">Phone paddle · Optional</div>
+              ${phoneGuide}
+              ${p1?.connected ? `<details class="pair-again" ${pairingOpen?"open":""}><summary>Show pairing code</summary>${qrBlock}<div class="room-code-big">${this.roomCode}</div></details>` : ''}
+              ${keyboardGuide}
+              <details class="lobby-details" ${p1?.connected?"":"hidden"} ${sensors?'open':''} style="width:100%;text-align:left">
                 <summary>Sensor details</summary>
                 <div id="live-telemetry" class="telemetry-box" style="margin-top:6px;padding:8px 10px;font-size:0.74rem">
                   <div id="telemetry-body" style="color:#b5d5e6">Connect your phone to preview live motion bars.</div>
@@ -4826,7 +4847,7 @@ ${this.mode === 'online_1v1' ? '' : `
               </details>
               ${
                 !isHttps && this.roomCode
-                  ? `<div class="warn-pill" style="font-size:0.74rem">Use the HTTPS tunnel URL so phone motion sensors work on Chrome/Safari.</div>`
+                  ? `<div class="warn-pill" style="font-size:0.74rem">Open the game over HTTPS for motion controls.</div>`
                   : ''
               }
             </div>

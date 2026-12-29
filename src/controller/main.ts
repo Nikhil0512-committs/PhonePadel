@@ -126,6 +126,7 @@ class ControllerApp {
   private lastTelemetrySentMs = 0;
 
   private hand: Handedness = 'right';
+  private advancedGrip=false;
   private calStage: CalStage = 'choose_hand';
   private calHoldStartMs = 0;
   private calHoldSamples: MotionSample[] = [];
@@ -564,7 +565,7 @@ class ControllerApp {
     if (!window.isSecureContext) {
       this.motionStatus = 'insecure';
       this.motionHelp =
-        'Motion sensors need HTTPS. Open this page via your cloudflared https:// link (not plain http://), or continue with Tap-to-Swing fallback.';
+        'Open the game over HTTPS to swing, or use tap controls.';
       this.render();
       return;
     }
@@ -572,7 +573,7 @@ class ControllerApp {
     if (typeof DeviceMotionEvent === 'undefined') {
       this.motionStatus = 'unsupported';
       this.motionHelp =
-        'This browser does not expose DeviceMotionEvent. You can still test pairing and Tap-to-Swing fallback.';
+        'Motion is unavailable in this browser. Use tap controls instead.';
       this.render();
       return;
     }
@@ -684,7 +685,8 @@ class ControllerApp {
       // Handle calibration hold-still capture
       if (this.step === 'ready' && this.touchOnly) return;
       if (this.step === 'calibrate' && this.calStage === 'hold_still') {
-        this.calHoldSamples.push(sample);
+        if(sample.t>=this.calHoldStartMs && (hasLinearAccel || hasGravity))
+          this.calHoldSamples.push(sample);
         this.lastMotionEventAt = sample.t;
         return;
       }
@@ -760,6 +762,7 @@ class ControllerApp {
     this.calibrated=false;
     this.touchOnly = false;
     this.step = 'calibrate';
+    this.calNeutral=null;
     this.calStage = 'choose_hand';
     this.calLeftSwings = [];
     this.calRightSwings = [];
@@ -772,17 +775,31 @@ class ControllerApp {
     this.render();
   }
 
+  private useGrip():void {
+    const data={...createDefaultCalibration(this.hand),...this.calNeutral,calibratedAt:Date.now()};
+    this.detector.setCalibration(data);
+    this.rememberCalibration(data);
+    this.calibrated=true;
+    this.step='ready';
+    this.haptics.play(30);
+    this.sendReady(true);
+    this.render();
+  }
+
   private startHoldStill(): void {
+    this.calNeutral=null;
     this.calStage = 'hold_still';
     this.calHoldSamples = [];
     this.calFeedbackMsg = '';
-    this.calHoldStartMs = performance.now();
+    // Ignore the tap and give the player time to settle into their grip.
+    this.calHoldStartMs = performance.now()+450;
     this.detector.setHandedness(this.hand);
     this.render();
 
     this.clearCalTimer();
     this.calTimer = window.setInterval(() => {
       const elapsed = performance.now() - this.calHoldStartMs;
+      if(elapsed<0) return;
       const fill = this.mainCardEl.querySelector('.progress-fill') as HTMLElement | null;
       const label = this.mainCardEl.querySelector('#hold-label');
       const pct = Math.min(100, (elapsed / GAME_CONFIG.calibration.neutralHoldMs) * 100);
@@ -792,17 +809,36 @@ class ControllerApp {
         label.textContent = `Hold steady: ${remain.toFixed(1)}s`;
       }
       if (elapsed >= GAME_CONFIG.calibration.neutralHoldMs) {
-        this.clearCalTimer();
-        const check = validateNeutralSamples(this.calHoldSamples, this.hand);
-        if (!check.ok || !check.neutral) {
+        const now=performance.now();
+        const samples=this.calHoldSamples=this.calHoldSamples.filter(s=>s.t>=now-GAME_CONFIG.calibration.neutralHoldMs-100);
+        if(this.step!=='calibrate' || this.calStage!=='hold_still') {
+          this.clearCalTimer();
+          return;
+        }
+        const check=validateNeutralSamples(samples,this.hand);
+        const fresh=samples.length>0 && now-samples.at(-1)!.t<350 &&
+          samples.at(-1)!.t-samples[0]!.t>=GAME_CONFIG.calibration.neutralHoldMs*.8;
+        if(!check.ok || !check.neutral || !fresh) {
+          if(elapsed<6500) {
+            if(label) label.textContent=fresh?'Keep still a little longer…':'Waiting for motion data…';
+            if(fill) fill.style.width='0%';
+            return;
+          }
+          this.clearCalTimer();
           this.calFeedbackOk = false;
-          this.calFeedbackMsg = check.reason ?? 'Could not establish neutral pose. Hold steady and retry.';
+          this.calFeedbackMsg = fresh ? 'Hold steady for two seconds and try again.' :
+            'No steady sensor signal. Check motion access in your browser, or play by tapping.';
           this.calStage = 'choose_hand';
           this.haptics.play([80, 40, 80]);
           this.render();
           return;
         }
+        this.clearCalTimer();
         this.calNeutral = check.neutral;
+        if(!this.advancedGrip) {
+          this.useGrip();
+          return;
+        }
         this.detector.setCalibration({
           ...createDefaultCalibration(this.hand),
           ...this.calNeutral,
@@ -812,7 +848,7 @@ class ControllerApp {
         this.calUpSwings = [];
         this.calDownSwings = [];
         this.calFeedbackOk = true;
-        this.calFeedbackMsg = `Neutral OK (${check.neutral.orientationMode}). Now swing LEFT twice.`;
+        this.calFeedbackMsg = 'Grip measured. Swing left twice.';
         this.calStage = 'cal_left';
         this.haptics.play([30, 40, 30]);
         this.render();
@@ -825,16 +861,16 @@ class ControllerApp {
     const lift = swing.lift;
 
     if (this.calStage === 'cal_left') {
-      if (aim >= -0.06) {
+      if (aim >= -GAME_CONFIG.calibration.minLeftRightSeparation/2) {
         this.calFeedbackOk = false;
-        this.calFeedbackMsg = `Detected aimX=${aim.toFixed(2)} (not LEFT). Swing clearly toward your LEFT side!`;
+        this.calFeedbackMsg = `Try again. Swing forward and a little more to your left.`;
         this.haptics.play([60, 40, 60]);
         this.render();
         return;
       }
       this.calLeftSwings.push(swing);
       this.calFeedbackOk = true;
-      this.calFeedbackMsg = `✓ Left #${this.calLeftSwings.length} recorded (aimX=${aim.toFixed(2)})`;
+      this.calFeedbackMsg = `✓ Left swing ${this.calLeftSwings.length} recorded`;
       this.haptics.play(30);
       if (this.calLeftSwings.length >= 2) this.calStage = 'cal_right';
       this.render();
@@ -842,16 +878,16 @@ class ControllerApp {
     }
 
     if (this.calStage === 'cal_right') {
-      if (aim <= 0.06) {
+      if (aim <= GAME_CONFIG.calibration.minLeftRightSeparation/2) {
         this.calFeedbackOk = false;
-        this.calFeedbackMsg = `Detected aimX=${aim.toFixed(2)} (not RIGHT). Swing clearly toward your RIGHT side!`;
+        this.calFeedbackMsg = `Try again. Swing forward and a little more to your right.`;
         this.haptics.play([60, 40, 60]);
         this.render();
         return;
       }
       this.calRightSwings.push(swing);
       this.calFeedbackOk = true;
-      this.calFeedbackMsg = `✓ Right #${this.calRightSwings.length} recorded (aimX=${aim.toFixed(2)})`;
+      this.calFeedbackMsg = `✓ Right swing ${this.calRightSwings.length} recorded`;
       this.haptics.play(30);
       if (this.calRightSwings.length >= 2) this.calStage = 'cal_up';
       this.render();
@@ -861,14 +897,14 @@ class ControllerApp {
     if (this.calStage === 'cal_up') {
       if (lift <= 0.08) {
         this.calFeedbackOk = false;
-        this.calFeedbackMsg = `Detected lift=${lift.toFixed(2)} (not UP). Brush upward like a lob/topspin!`;
+        this.calFeedbackMsg = `Try again with a gentle upward swing.`;
         this.haptics.play([60, 40, 60]);
         this.render();
         return;
       }
       this.calUpSwings.push(swing);
       this.calFeedbackOk = true;
-      this.calFeedbackMsg = `✓ Upward swing recorded (lift=${lift.toFixed(2)})`;
+      this.calFeedbackMsg = `✓ Upward swing recorded`;
       this.haptics.play(30);
       this.calStage = 'cal_down';
       this.render();
@@ -878,7 +914,7 @@ class ControllerApp {
     if (this.calStage === 'cal_down') {
       if (lift >= -0.06) {
         this.calFeedbackOk = false;
-        this.calFeedbackMsg = `Detected lift=${lift.toFixed(2)} (not DOWN). Chop downward like a slice!`;
+        this.calFeedbackMsg = `Try again with a gentle downward swing.`;
         this.haptics.play([60, 40, 60]);
         this.render();
         return;
@@ -1034,6 +1070,7 @@ class ControllerApp {
 
   private render(): void {
     if(this.step!=='ready') this.toolsOpen=false;
+    this.debugView.root.hidden=this.step!=='ready';
     if(this.debugView.root.parentElement!==this.appEl) this.appEl.append(this.debugView.root);
     this.mainCardEl.classList.remove('playing','remote');
     this.renderTopbar();
@@ -1068,14 +1105,14 @@ class ControllerApp {
 
   private renderSafety(): void {
     this.mainCardEl.innerHTML = `
-      <h1>Play safely first</h1>
-      <p class="muted">Your phone is your pickleball paddle. Take 2 seconds to stay safe:</p>
+      <h1>Your phone is the paddle</h1>
+      <p class="muted">Watch the game on the big screen. Swing your phone gently to hit the ball.</p>
       <ul class="safety-list">
         <li><span class="safety-icon">✋</span><span>Hold your phone firmly — don't throw your serve.</span></li>
         <li><span class="safety-icon">🎗️</span><span>Use a wrist strap if you have one.</span></li>
         <li><span class="safety-icon">↔️</span><span>Clear arm's reach around you before swinging.</span></li>
       </ul>
-      <button type="button" class="btn btn-primary" id="safety-ok">Got it — Continue</button>
+      <button type="button" class="btn btn-primary" id="safety-ok">${this.roomCode?'Connect to '+this.roomCode:'Enter screen code'}</button>
     `;
     this.mainCardEl.querySelector('#safety-ok')?.addEventListener('click', () => {
       if (this.roomCode && this.transport.status === 'connected') {
@@ -1091,7 +1128,7 @@ class ControllerApp {
   private renderConnect(): void {
     this.mainCardEl.innerHTML = `
       <h1>Connect to screen</h1>
-      <p class="muted">Enter the 4-letter code from the laptop/TV (auto-filled if you scanned the QR).</p>
+      <p class="muted">Use the four letters under the QR code on your own screen.</p>
       <input class="room-input" id="room-input" maxlength="4" value="${this.roomCode}" placeholder="ABCD" autocomplete="off" autocapitalize="characters" />
       ${this.joinError ? `<div class="alert">${this.joinError}</div>` : ''}
       <button type="button" class="btn btn-primary" id="join-btn">Join Room</button>
@@ -1108,12 +1145,12 @@ class ControllerApp {
   private renderMotion(): void {
     const showAlert = this.motionStatus === 'denied' || this.motionStatus === 'insecure' || this.motionStatus === 'unsupported';
     this.mainCardEl.innerHTML = `
-      <h1>Enable Motion Sensors</h1>
+      <h1>Allow motion to swing</h1>
       <p class="muted">Connected as <strong>Player ${this.playerNumber ?? '?'}</strong> in room <strong>${this.roomCode}</strong>. Tap below to turn your phone into a paddle.</p>
       ${showAlert ? `<div class="alert">${this.motionHelp}</div>` : ''}
       ${this.platform === 'android' ? `<div class="alert info">Android Chrome detected — keep the screen awake and hold steady during calibration.</div>` : ''}
       <button type="button" class="btn btn-primary" id="enable-motion">${this.calibrated?'Enable motion · Use saved calibration':'Enable Motion'}</button>
-      <button type="button" class="btn btn-outline btn-sm" id="skip-motion">Continue without sensors (Tap fallback)</button>
+      <button type="button" class="btn btn-outline btn-sm" id="skip-motion">Use tap controls instead</button>
     `;
     this.mainCardEl.querySelector('#enable-motion')?.addEventListener('click', () => {
       void this.enableMotionSensors();
@@ -1133,15 +1170,17 @@ class ControllerApp {
 
     if (this.calStage === 'choose_hand') {
       this.mainCardEl.innerHTML = `
-        <h2>Directional Calibration · Hand</h2>
-        <p class="muted">Pick which hand holds the phone:</p>
+        <h2>Set up your grip</h2>
+        <p class="muted">Choose your playing hand. Face the court and hold your phone still for two seconds.</p>
         ${fbHtml}
         <div class="btn-row">
           <button type="button" class="btn ${this.hand === 'left' ? 'selected' : ''}" id="hand-left">Left Hand</button>
           <button type="button" class="btn ${this.hand === 'right' ? 'selected' : ''}" id="hand-right">Right Hand</button>
         </div>
-        <button type="button" class="btn btn-primary" id="cal-next">Next: Hold Facing Screen</button>
-        <button type="button" class="btn btn-outline btn-sm" id="cal-skip">Use default calibration</button>
+        <button type="button" class="btn btn-primary" id="cal-next">Calibrate my grip · 2s</button>
+        <button type="button" class="btn btn-outline btn-sm" id="cal-advanced">Fine-tune direction · 6 swings</button>
+        <button type="button" class="btn btn-outline btn-sm" id="cal-skip">Use standard grip</button>
+        <button type="button" class="btn btn-outline btn-sm" id="cal-touch">Use tap controls instead</button>
       `;
       this.mainCardEl.querySelector('#hand-left')?.addEventListener('click', () => {
         this.hand = 'left';
@@ -1151,24 +1190,29 @@ class ControllerApp {
         this.hand = 'right';
         this.render();
       });
+      this.mainCardEl.querySelector('#cal-touch')?.addEventListener('click',()=>{
+        this.touchOnly=true;
+        this.step='ready';
+        this.sendReady(true);
+        this.render();
+      });
+      this.mainCardEl.querySelector('#cal-advanced')?.addEventListener('click',()=>{
+        this.advancedGrip=true;
+        this.startHoldStill();
+      });
       this.mainCardEl.querySelector('#cal-next')?.addEventListener('click', () => {
+        this.advancedGrip=false;
         this.startHoldStill();
       });
       this.mainCardEl.querySelector('#cal-skip')?.addEventListener('click', () => {
-        const def = {...createDefaultCalibration(this.hand),calibratedAt:Date.now()};
-        this.detector.setCalibration(def);
-        this.rememberCalibration(def);
-        this.calibrated = true;
-        this.step = 'ready';
-        this.sendReady(true);
-        this.render();
+        this.useGrip();
       });
       return;
     }
 
     if (this.calStage === 'hold_still') {
       this.mainCardEl.innerHTML = `
-        <h2>Step 1/5 · Neutral Grip</h2>
+        <h2>${this.advancedGrip?'Step 1/5 · ':''}Hold still</h2>
         <p class="muted">Face the screen and hold your phone still in your playing grip for 2 seconds.</p>
         <div class="hold-ring-wrap">
           <strong id="hold-label">Hold steady: 2.0s</strong>
@@ -1197,20 +1241,14 @@ class ControllerApp {
         </div>
         <div class="btn-row">
           <button type="button" class="btn btn-outline btn-sm" id="cal-retry">Restart Hold</button>
-          <button type="button" class="btn btn-outline btn-sm" id="cal-skip">Use defaults</button>
+          <button type="button" class="btn btn-outline btn-sm" id="cal-skip">Use measured grip</button>
         </div>
       `;
       this.mainCardEl.querySelector('#cal-retry')?.addEventListener('click', () => {
         this.startHoldStill();
       });
       this.mainCardEl.querySelector('#cal-skip')?.addEventListener('click', () => {
-        const def = {...createDefaultCalibration(this.hand),calibratedAt:Date.now()};
-        this.detector.setCalibration(def);
-        this.rememberCalibration(def);
-        this.calibrated = true;
-        this.step = 'ready';
-        this.sendReady(true);
-        this.render();
+        this.useGrip();
       });
       return;
     }
@@ -1262,6 +1300,7 @@ class ControllerApp {
             <button type="button" class="btn btn-sm ${mode === 'online_1v1' ? 'selected' : ''}" id="mode-online">1v1</button>
             <button type="button" class="btn btn-sm ${mode === 'wall_rally' ? 'selected' : ''}" id="mode-wall">Wall</button>
           </div>
+          <p class="muted" style="margin:0;text-align:center">Watch the court on your screen. When the arrow is above you, ${this.touchOnly?'tap to hit.':'swing gently to hit.'}</p>
           <details class="match-options" ${this.showMatchOptions ? 'open' : ''}>
           <summary>Character, arena &amp; rules</summary>
           <div class="score-label">Character</div>

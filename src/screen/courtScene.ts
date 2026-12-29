@@ -180,6 +180,37 @@ export class CourtScene {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
 
+  private turnMarker?: THREE.Sprite;
+
+  private showTurn(pos:Vec3|undefined) {
+    if(!pos) {
+      if(this.turnMarker) this.turnMarker.visible=false;
+      return;
+    }
+    if(!this.turnMarker) {
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=128;
+      const ctx=canvas.getContext('2d')!;
+      ctx.beginPath();
+      ctx.moveTo(25,39);ctx.lineTo(64,51);ctx.lineTo(103,39);
+      ctx.lineTo(64,94);ctx.closePath();
+      ctx.shadowColor='#35ffbd';ctx.shadowBlur=17;
+      ctx.fillStyle='#5affca';ctx.fill();ctx.fill();
+      ctx.shadowBlur=0;
+      ctx.lineJoin='round';ctx.lineWidth=7;ctx.strokeStyle='#063e42';ctx.stroke();
+      ctx.lineWidth=3;ctx.strokeStyle='#e5fff3';ctx.stroke();
+      const map=new THREE.CanvasTexture(canvas);
+      map.colorSpace=THREE.SRGBColorSpace;
+      this.turnMarker=new THREE.Sprite(new THREE.SpriteMaterial({
+        map,transparent:true,depthWrite:false,toneMapped:false
+      }));
+      this.turnMarker.scale.setScalar(.70);
+      this.scene.add(this.turnMarker);
+    }
+    this.turnMarker.visible=true;
+    this.turnMarker.position.set(pos.x,2.26+.045*Math.sin(performance.now()*.005),pos.z);
+  }
+
   private ballMesh: THREE.Mesh;
   private shadowMesh: THREE.Mesh;
   private landingRing: THREE.Mesh;
@@ -935,6 +966,7 @@ export class CourtScene {
     landingInBounds: boolean;
     timingRingState: TimingRingState;
     timingRingProgress: number; // 0 = far, 1 = sweet spot
+    turnPosition?: Vec3;
     serveHighlight?: { server: PlayerSlot; side: CourtSide } | null;
     tutorialCamera?: boolean;
     partners?: {pos:Vec3; speed:number; vx:number}[];
@@ -1090,6 +1122,7 @@ export class CourtScene {
       this.serveBoxHighlight.visible = false;
     }
 
+    this.showTurn(params.turnPosition);
     // Avatars (athletic ready stance, waist twist, ball-tracking head, 3-phase 10-shot animations!)
     const lookTarget = ballActive ? ballPos : null;
     params.partners?.forEach((p,i)=>this.updateAvatar(this.partners[i]!,p.pos,p.speed,p.vx,fxDt,lookTarget));

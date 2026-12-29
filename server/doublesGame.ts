@@ -72,6 +72,7 @@ export class DoublesGame {
     this.landing = null;
   }
   private finish(result: PointOutcome) {
+    for(const meter of this.stamina) meter.endRally();
     if (this.options.king) {
       this.server=(this.rules.server-1)*2;
       this.second=false;
@@ -92,7 +93,7 @@ export class DoublesGame {
   swing(i: number, swing: SwingEvent) {
     if (this.paused || this.rules.winner || this.time < this.until || !this.eligible(i)) return;
     if ((this.pending.get(i)?.expires ?? 0)>this.time) return;
-    this.pending.set(i,{swing, expires:this.time + .32});
+    this.pending.set(i,{swing, expires:this.time + cfg.hitting.swingBufferMs/1000});
   }
   private eligible(i: number) {
     if (this.options.king && i%2) return false;
@@ -195,8 +196,8 @@ export class DoublesGame {
       if (bot ? this.time-this.lastShot<ai.reactionDelayMs/1000 ||
         !checkHitLegality(r,team(i),p.z,!!r.bouncesSinceLastHit).ok :
         (this.pending.get(i)?.expires ?? 0)<this.time) return;
-      const distance = Math.hypot((p.x-b.x)/(bot?ai.reachX:1.65),(p.z-b.z)/(bot?ai.reachZ:1.85));
-      if (distance<=1 && distance<best) { best=distance; chosen=i; }
+      const distance = Math.hypot((p.x-b.x)/(bot?ai.reachX:cfg.hitting.playerReachX),(p.z-b.z)/(bot?ai.reachZ:cfg.hitting.playerReachZ));
+      if (distance<=this.stamina[i]!.reachFactor && distance<best) { best=distance; chosen=i; }
     });
     if (chosen>=0) {
       const legal=checkHitLegality(r,team(chosen),this.positions[chosen]!.z,!!r.bouncesSinceLastHit);

@@ -1673,3 +1673,13 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 .graphics-picker{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted,#abcbd6);font-size:14px;font-weight:600}
 .graphics-picker select{color:#eafff8;background:#112e3d;border:1px solid #406171;border-radius:10px;font:inherit;padding:7px 12px;cursor:pointer}
 .graphics-picker select:focus-visible{outline:2px solid #50eab6}
+
+.setup-guide{color:#bce6de;font-size:clamp(13px,1vw,17px);line-height:1.35}
+.pair-steps{margin:0;padding-left:1.55em;text-align:left;font-size:clamp(13px,.95vw,17px);line-height:1.65;color:#e0eff6}
+.pair-steps li::marker{color:#5affca;font-weight:800}
+.pair-help,.keyboard-guide{font-size:clamp(13px,.9vw,17px);line-height:1.55;color:#c5d9e6;overflow-wrap:anywhere}
+.pair-help summary{cursor:pointer;color:#64ecce}
+.keyboard-guide{width:100%;border-top:1px solid #ffffff21;padding-top:10px;text-align:center}
+.keyboard-guide kbd{display:inline-block;border:1px solid #ffffff40;border-radius:5px;padding:0 5px;margin-top:4px;background:#ffffff0d;color:white}
+.lobby-grid .qr-card .room-code-big{font-size:clamp(23px,2vw,36px);line-height:1.1}
+.lobby-grid .qr-card{overflow:auto}

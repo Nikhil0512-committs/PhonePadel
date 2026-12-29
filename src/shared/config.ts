@@ -418,10 +418,10 @@ export const GAME_CONFIG = {
     perfectWindowMs: 65,
     maxRttCompensationMs: 180,
     /** Buffers slightly-early phone swings and fires as soon as ball enters the hit window. */
-    swingBufferMs: 210,
+    swingBufferMs: 100,
     playerContactZ: 6.1, // default player baseline zone Z
-    playerReachX: 1.95,
-    playerReachZ: 2.35,
+    playerReachX: 1.48,
+    playerReachZ: 1.38,
     autoRunSpeedMps: 6.8,
     /** Assisted depth control (auto X + manual Z via phone rocker / W & S). */
     assistedDepthSpeedMps: 6.0,

@@ -18,31 +18,43 @@ export const passives:Record<CharacterId,string>={
 };
 export class Stamina {
   private remaining: number;
-  private ceiling: number;
+  private effort=0;
   private restBudget=0;
   readonly max:number;
 
   constructor(readonly character:CharacterId) {
     this.max=capacity[character];
-    this.remaining=this.ceiling=this.max;
+    this.remaining=this.max;
   }
 
-  get percent() { return Math.round(100*this.remaining/this.max); }
+  get percent() { return Math.floor(100*this.remaining/this.max); }
+
+  get reachFactor() {
+    return 1-.28*Math.max(0,1-this.remaining/(this.max*.4));
+  }
 
   get speedFactor() {
-    // Full stride above 96%. Continuous effort matters most near exhaustion.
+    // Continuous effort matters most near exhaustion.
     // Rowan resists fatigue mid-rally but runs out like everyone else.
-    const tired=Math.max(0,1-this.remaining/(this.max*.96));
+    const tired=Math.max(0,1-this.remaining/this.max);
     const strain=tired*(.64+.36*tired);
     const resist=this.character==='rowan' ? .32*strain*(1-strain) : 0;
     return 1-.8*strain+resist;
   }
 
   private spend(effort:number) {
-    this.remaining=Math.max(0,this.remaining-effort);
-    // Part of the work accumulates over the game, even across short rallies.
-    this.ceiling=Math.max(this.max*.58,this.ceiling-effort*.21);
-    this.restBudget=this.max*(this.character==='mira'?.132:.11);
+    // Charge incremental work against a 1.58-point rally budget. The
+    // difference of the two fractions is independent of simulation rate.
+    const before=this.effort;
+    this.effort+=effort;
+    const cost=1.58*1.75*effort/((before+1.75)*(this.effort+1.75));
+    this.remaining=Math.max(0,this.remaining-cost);
+    this.restBudget=0;
+  }
+
+  endRally() {
+    this.restBudget=this.effort>0 ? this.max*(this.character==='mira'?.00084:.0007) : 0;
+    this.effort=0;
   }
 
   contact(power:number,shot?:ShotType,sweet=false) {
@@ -65,8 +77,8 @@ export class Stamina {
 
   rest(seconds:number) {
     // A finite break allowance prevents farming stamina by delaying serves.
-    const recovered=Math.min(this.restBudget,seconds*this.max*(this.character==='mira'?.06:.05));
-    this.remaining=Math.min(this.ceiling,this.remaining+recovered);
+    const recovered=Math.min(this.restBudget,seconds*this.max*(this.character==='mira'?.0006:.0005));
+    this.remaining=Math.min(this.max,this.remaining+recovered);
     this.restBudget-=recovered;
   }
 }
