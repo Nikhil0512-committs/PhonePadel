@@ -48,9 +48,16 @@ export class PaddlePreview {
       return;
     }
     const pose=now-this.at<145 ? this.target : undefined;
-    const k=1-Math.exp(-dt*(pose?49:19));
-    this.tilt+=((pose?.tilt??0)-this.tilt)*k;
-    this.sweep+=((pose?.sweep??0)-this.sweep)*k;
-    this.push+=((pose?.push??0)-this.push)*k;
+    // A small tracking error usually means a steady grip. Let committed
+    // moves catch up quickly, independently of the display refresh rate.
+    const tilt=(pose?.tilt??0)-this.tilt;
+    const sweep=(pose?.sweep??0)-this.sweep;
+    const push=(pose?.push??0)-this.push;
+    const error=Math.max(Math.abs(tilt),Math.abs(sweep),Math.abs(push));
+    const rate=pose ? 22+62*Math.min(1,error/.36) : 19;
+    const k=1-Math.exp(-dt*rate);
+    this.tilt+=tilt*k;
+    this.sweep+=sweep*k;
+    this.push+=push*k;
   }
 }

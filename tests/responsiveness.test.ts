@@ -78,3 +78,17 @@ it('preserves follow-through protection across a sensor interruption',()=>{
   expect(detector.processSample({...strike!,t:strike!.t+175})).toBeNull();
   expect(detector.getDiagnostics().phase).toBe(recovery);
 });
+
+it('adapts to missed refreshes on fast panels without penalizing steady 60 Hz',()=>{
+  vi.stubGlobal('document',{hidden:false});
+  for(const highRate of [true,false]){
+    const scene=Object.assign(Object.create(CourtScene.prototype),{
+      quality:'Auto',sampleSeconds:0,sampleFrames:0,smoothWindows:0,slowFrames:0,
+      fastFrames:0,lateFrames:0,effectLevel:0,renderScale:1,resizeRenderer:vi.fn()
+    });
+    for(let i=0;i<145;i++)scene.trackFrameTime(highRate?(i%10===0?2:1)/144:1/60,true,true);
+    expect(scene.resizeRenderer).not.toHaveBeenCalled();
+    scene.trackFrameTime(1/60,true,false);
+    expect(scene.renderScale).toBeCloseTo(highRate?.85:1);
+  }
+});

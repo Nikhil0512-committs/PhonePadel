@@ -143,13 +143,15 @@ export type TimingRingState = 'hidden' | 'approaching' | 'window' | 'perfect';
 
 export class CourtScene {
   private quality:Quality=(()=>{
-    try {return quality(localStorage.getItem('phonepadel.graphics'));} catch {return 'Auto';}
+    try {return quality(localStorage.getItem('phonepadel.graphics')??'Performance');} catch {return 'Performance';}
   })();
   get graphicsPicker() {return graphicsPicker(this.quality);}
   chooseGraphics(value:string) {
     this.quality=quality(value);
     try {localStorage.setItem('phonepadel.graphics',this.quality);} catch { /* session only */ }
     this.pendingScale=undefined;
+    this.shakeStrength=0;
+    this.fastFrames=this.lateFrames=0;
     this.smoothWindows=this.sampleSeconds=this.sampleFrames=this.slowFrames=0;
     this.renderScale=1;
     this.effectLevel=this.minimumLoad;
@@ -201,6 +203,7 @@ export class CourtScene {
   private readonly trail: THREE.InstancedMesh<THREE.SphereGeometry,THREE.MeshBasicMaterial>;
   private readonly trailMatrix=new THREE.Matrix4();
   private readonly trailPoint=new THREE.Vector3();
+  private readonly trailPool=Array.from({length:16},()=>new THREE.Vector3());
   private trailPositions: THREE.Vector3[] = [];
   private trailElapsed=0;
   private lastTrailPoint=new THREE.Vector3();
@@ -208,6 +211,7 @@ export class CourtScene {
   private particleGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   private lastShadowMs = -Infinity;
   private lastSceneryMs = -Infinity;
+  private warmEffects=true;
   private shakeStrength = 0;
   private cameraTargetPos = new THREE.Vector3();
   private cameraTargetLook = new THREE.Vector3();
@@ -509,6 +513,7 @@ export class CourtScene {
   private applyArena(theme: CourtTheme, next: ArenaHandle): void {
     this.lastShadowMs = -Infinity;
     if (this.activeArena !== next) {
+      this.warmEffects=true;
       this.scene.remove(this.activeArena.group);
       this.activeArena = next;
       this.scene.add(this.activeArena.group);
@@ -857,7 +862,7 @@ export class CourtScene {
   }
 
   triggerShake(amount: number): void {
-    this.shakeStrength = Math.max(this.shakeStrength, amount);
+    if(this.quality!=='Performance') this.shakeStrength = Math.max(this.shakeStrength, amount*.5);
   }
 
   spawnBounceRipple(pos: Vec3, colorHex = '#ffe938'): void {
@@ -978,13 +983,13 @@ export class CourtScene {
         const interval=1/60;
         if(!this.trailPositions.length) {
           this.lastTrailPoint.copy(visualPos);
-          this.trailPositions.push(visualPos.clone());
+          this.trailPositions.push(this.trailPool[0]!.copy(visualPos));
         }
         this.trailElapsed+=fxDt;
         while(this.trailElapsed>=interval) {
           this.trailElapsed-=interval;
-          const recycled=this.trailPositions.length===16 ? this.trailPositions.pop() : undefined;
-          this.trailPositions.unshift((recycled ?? new THREE.Vector3()).lerpVectors(
+          const recycled=this.trailPositions.length===16 ? this.trailPositions.pop()! : this.trailPool[this.trailPositions.length]!;
+          this.trailPositions.unshift(recycled.lerpVectors(
             this.lastTrailPoint,visualPos,1-this.trailElapsed/fxDt));
         }
         this.lastTrailPoint.copy(visualPos);
@@ -1128,7 +1133,8 @@ export class CourtScene {
               look: { x: 0, y: 0.72, z: 1.1 },
             }
           : { pos: GAME_CONFIG.camera.singlesPos, look: GAME_CONFIG.camera.singlesLookAt };
-    const shiftX = tutorialView ? 0 : params.focusX * GAME_CONFIG.camera.followXFactor;
+    const focus=Math.sign(params.focusX)*Math.max(0,Math.abs(params.focusX)-.2);
+    const shiftX = tutorialView ? 0 : focus * GAME_CONFIG.camera.followXFactor * (this.quality==='Performance'?.4:.8);
     // Give the near baseline enough room for the serving arm and feet.
     const clearance=!tutorialView && this.mode==='match' && !params.partners ? .8 : 0;
     this.cameraTargetPos.set(camCfg.pos.x+shiftX,camCfg.pos.y,camCfg.pos.z+Math.sign(camCfg.pos.z)*clearance);
@@ -1178,10 +1184,37 @@ export class CourtScene {
       this.renderer.shadowMap.needsUpdate = true;
       this.lastShadowMs = shadowNow;
     }
+    if(this.warmEffects && !ballTrailEnabled) this.prepareEffects();
     this.renderer.render(this.scene, this.camera);
     if (this.preview?.renderer.domElement.isConnected) this.drawPreview(shadowNow);
     this.camera.position.x = baseX;
     this.camera.position.y = baseY;
+  }
+
+  // Hidden instanced and transparent materials otherwise compile on the
+  // first serve. A one-pixel draw exercises the real light/shadow variants
+  // before the visible frame. Restore all state even if WebGL is interrupted.
+  private prepareEffects() {
+    this.warmEffects=false;
+    const objects=[this.ballMesh,this.trail,this.shadowMesh,this.timingRing,this.landingRing,
+      this.serveBoxHighlight,this.particles[0]!.mesh,this.ripples[0]!.mesh];
+    const prior=objects.map(o=>({visible:o.visible,frustumCulled:o.frustumCulled}));
+    const renderer=this.renderer;
+    const scissor=renderer.getScissor(new THREE.Vector4());
+    const enabled=renderer.getScissorTest();
+    const count=this.trail.count;
+    try {
+      for(const obj of objects) {obj.visible=true;obj.frustumCulled=false;}
+      this.trail.count=1;
+      renderer.setScissor(0,0,1,1);
+      renderer.setScissorTest(true);
+      renderer.render(this.scene,this.camera);
+    } finally {
+      objects.forEach((o,i)=>Object.assign(o,prior[i]));
+      this.trail.count=count;
+      renderer.setScissor(scissor);
+      renderer.setScissorTest(enabled);
+    }
   }
 
   private preview?: {
@@ -1841,6 +1874,8 @@ export class CourtScene {
   private renderScale=1;
   private effectLevel=0;
   private slowFrames=0;
+  private fastFrames=0;
+  private lateFrames=0;
   get qualityLabel() {
     return Math.round(this.renderScale*100)+'% · FX '+['full','high','medium','low'][this.effectLevel];
   }
@@ -1862,17 +1897,24 @@ export class CourtScene {
     this.sampleFrames++;
     this.sampleSeconds+=seconds;
     if(seconds>1/45) this.slowFrames++;
+    if(seconds<.009) this.fastFrames++;
+    if(seconds>.011) this.lateFrames++;
     if(this.sampleSeconds<1) return;
     const fps=this.sampleFrames/this.sampleSeconds;
     const uneven=this.slowFrames/this.sampleFrames>.1;
+    // Require evidence of high refresh in this window. A steady 60 Hz
+    // display must never be classified as missing every other frame.
+    const fastPanel=this.fastFrames>=24 && (this.quality==='Auto' || this.quality==='Performance');
+    const late=fastPanel && this.lateFrames>.04*this.sampleFrames;
+    this.fastFrames=this.lateFrames=0;
     this.sampleFrames=this.sampleSeconds=this.slowFrames=0;
-    const load=fps<40?3:fps<50?2:fps<56 || uneven?1:0;
+    const load=fps<40?3:fps<50 || late?2:fps<56 || uneven?1:0;
     const target=Math.max(this.minimumLoad,load);
     // Effects get cheaper immediately. Require sustained headroom to restore them.
     this.smoothWindows=load<this.effectLevel || !load ? this.smoothWindows+1 : 0;
     if(target>this.effectLevel) this.effectLevel=target;
     else if(this.smoothWindows>=4 && this.effectLevel>target) this.effectLevel--;
-    const next=load>=2 ? Math.max(.7,this.renderScale-.1)
+    const next=load>=2 ? Math.max(.7,this.renderScale-(late && this.quality==='Auto' ? .15 : .1))
       : !load && this.smoothWindows>=6 ? Math.min(1,this.renderScale+.1) : this.renderScale;
     if(next===this.renderScale) {
       if(!load && this.smoothWindows>=4) this.pendingScale=undefined;

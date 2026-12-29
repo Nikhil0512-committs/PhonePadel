@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_CONFIG } from '../src/shared/config.js';
 import {
+  BallFrameSampler,
+  cloneBallState,
   createBallState,
   getNetHeightAt,
   predictFirstLanding,
@@ -222,5 +224,47 @@ describe('ball physics', () => {
     stepBallPhysics(bad, GAME_CONFIG.ball.fixedDt);
     expect(bad.active).toBe(false);
     expect(Number.isFinite(bad.vel.x)).toBe(true);
+  });
+});
+
+describe('rendering between physics ticks',()=>{
+  it('leaves the incoming flight immediately on a return at 144 Hz',()=>{
+    const view=new BallFrameSampler();
+    const ball=createBallState({x:.3,y:1.2,z:-4});
+    ball.active=true;
+    ball.vel.z=-17;
+    view.sample(ball,.004,false,false);
+    ball.vel.z=14;
+    const step=GAME_CONFIG.ball.fixedDt,dt=1/144;
+    let remainder=.0005;
+    let last=view.sample(ball,remainder,false,false).z;
+    for(let i=0;i<18;i++){
+      remainder+=dt;
+      while(remainder>=step){
+        stepBallPhysics(ball,step);
+        remainder-=step;
+      }
+      const before=cloneBallState(ball);
+      const z=view.sample(ball,remainder,false,false).z;
+      expect((z-last)/(dt*ball.vel.z)).toBeCloseTo(1,1);
+      expect(ball).toEqual(before);
+      last=z;
+    }
+  });
+
+  it('uses the same bounce and wall rules, capped at a single tick, without mutating play',()=>{
+    const view=new BallFrameSampler();
+    for(const mode of ['floor','glass','wall']){
+      const wallMode=mode==='wall',glassWalls=mode==='glass';
+      const ball=createBallState({x:glassWalls ? GAME_CONFIG.padelWalls.sideWallX-.05 : 0,
+        y:mode==='floor' ? .04 : 1,z:wallMode?GAME_CONFIG.wallRally.wallZ+.05:2});
+      Object.assign(ball,{active:true,vel:{x:9,y:-8,z:-12},topspin:4,sidespin:2});
+      const expected=cloneBallState(ball);
+      const {events}=stepBallPhysics(expected,GAME_CONFIG.ball.fixedDt,{wallMode,glassWalls});
+      expect(events.length).toBeGreaterThan(0);
+      const pos=view.sample(ball,.05,wallMode,glassWalls);
+      expect(pos).toEqual(expected.pos);
+      expect(pos).not.toBe(ball.pos);
+    }
   });
 });

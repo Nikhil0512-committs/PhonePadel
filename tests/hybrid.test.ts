@@ -76,3 +76,14 @@ it('recognizes a sustained small push only during active play on a quiet device'
     expect(shots[0]!.power).toBeLessThan(.2);
   }
 });
+
+it('damps small wrist noise but follows a committed move within a frame',()=>{
+  const proportion=(amount:number)=>{
+    const preview=new PaddlePreview();
+    preview.receive({tilt:amount,push:0,sweep:0},0);
+    preview.advance(1/144,7,false);
+    return preview.tilt/amount;
+  };
+  expect(proportion(.02)).toBeLessThan(.2);
+  expect(proportion(.75)).toBeGreaterThan(.4);
+});

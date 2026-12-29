@@ -26,6 +26,7 @@ import QRCode from 'qrcode';
 import { computeCpuReturn, computeCpuServe } from '../shared/ai.js';
 import { GAME_CONFIG } from '../shared/config.js';
 import {
+  BallFrameSampler,
   createBallState,
   predictCrossingAtZ,
   predictFirstLanding,
@@ -255,6 +256,7 @@ export class PhonePadelScreenApp {
   private latestSensorAt = 0;
 
   private rules: RulesState = createRulesState(1);
+  private readonly ballFrames=new BallFrameSampler();
   private ball: BallState = createBallState();
   private prevBallPos: Vec3 = { x: 0, y: 0, z: 0 };
   private p1Pos: Vec3 = { x: 1.5, y: 0, z: GAME_CONFIG.hitting.playerContactZ };
@@ -3550,9 +3552,13 @@ export class PhonePadelScreenApp {
               z: this.p2Pos.z + 0.28,
             };
 
-    const renderBallPos: Vec3 = showServePreview ? previewPos : this.ball.active
-      ? ballAtFrame(this.prevBallPos,this.ball.pos,this.accumulator/GAME_CONFIG.ball.fixedDt)
-      : this.ball.pos;
+    // A strike can change velocity after the final substep. Sampling the
+    // previous tick here would keep the ball moving into the paddle.
+    // Guests already have their own snapshot clock and correction offsets.
+    const renderBallPos: Vec3 = showServePreview ? previewPos : !this.ball.active ? this.ball.pos
+      : this.isOnlineGuest
+        ? ballAtFrame(this.prevBallPos,this.ball.pos,this.accumulator/GAME_CONFIG.ball.fixedDt)
+        : this.ballFrames.sample(this.ball,this.accumulator,isWallMode,this.ruleset==='padel_walls');
 
     if (this.isOnlineGuest && this.ball.active && !showServePreview) {
       // Limit correction speed so bursty packets don't briefly reverse flight.

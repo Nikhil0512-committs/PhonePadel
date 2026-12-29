@@ -87,6 +87,26 @@ export interface StepOptions {
   glassWalls?: boolean;
 }
 
+// Sample the unfinished part of this tick with the same drag, spin and
+// collision rules. The scratch state is never authoritative or sent online.
+export class BallFrameSampler {
+  private readonly scratch=createBallState();
+  private readonly events:PhysicsEvent[]=[];
+  private readonly options:StepOptions={};
+  sample(ball:BallState,remainder:number,wallMode:boolean,glassWalls:boolean) {
+    const copy=this.scratch;
+    Object.assign(copy.pos,ball.pos);
+    Object.assign(copy.vel,ball.vel);
+    copy.topspin=ball.topspin;
+    copy.sidespin=ball.sidespin;
+    copy.active=ball.active;
+    this.options.wallMode=wallMode;
+    this.options.glassWalls=glassWalls && !wallMode;
+    if(remainder>0) advanceBall(copy,Math.min(remainder,GAME_CONFIG.ball.fixedDt),this.options,this.events);
+    return copy.pos;
+  }
+}
+
 /**
  * Advances the ball by a single fixed timestep dt (default 1/120 s).
  * Includes gravity, air drag, light spin (Magnus), ground bounce damping, net sag/cord clip, and optional practice wall.
