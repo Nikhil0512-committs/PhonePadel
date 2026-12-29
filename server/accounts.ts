@@ -168,7 +168,13 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
         const user = await member(db,key);
         if (!user) { res.json(null); return; }
         const offset = Math.max(0,Math.min(1000000,Number(req.query.offset) || 0));
-        const {rows} = await db.query(`select r.*,p.name rival_name from phonepadel.results r
+        const {rows} = await db.query(`select r.*,p.name rival_name,
+          (select jsonb_object_agg(hero,wins) from (
+            select case when flipped then setup->>'opponent' else setup->>'player' end hero,
+              count(*)::int wins from phonepadel.results
+            where player=$1 and mine>theirs group by 1
+          ) totals where hero is not null) mastery
+          from phonepadel.results r
           left join phonepadel.players p on p.id=r.rival where player=$1 order by finished desc limit 20 offset $2`,[user.id,offset]);
         const history = rows.map(r => ({
           ...r.setup, id:r.id, played:r.finished, mine:r.mine, theirs:r.theirs, xp:r.xp,
@@ -176,7 +182,7 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
           rival:r.setup.doubles?.rivals ?? r.rival_name ?? 'AI', rally:r.stats.rally, speed:r.stats.speed,
           hits:r.flipped?r.stats.hits2:r.stats.hits1, perfect:r.flipped?r.stats.perfect2:r.stats.perfect1,
         }));
-        res.json({name:user.name, gear:user.gear, solar:user.solar, xp:user.xp, wins:user.wins, losses:user.losses, history});
+        res.json({name:user.name, gear:user.gear, solar:user.solar, xp:user.xp, wins:user.wins, losses:user.losses, mastery:rows[0]?.mastery??{}, history});
         return;
       }
       if (req.method !== 'POST' || !req.is('application/json') ||

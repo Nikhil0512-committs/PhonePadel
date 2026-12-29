@@ -183,7 +183,7 @@ it('recognizes only complete codes and the matching type of invite',()=>{
 
 describe('paired phone menus',()=>{
   it('only accepts known commands and complete game codes over the relay',()=>{
-    for(const command of ['joinABCD','join123456','duo','best5','graphics','seat3','ready']){
+    for(const command of ['joinABCD','join123456','duo','best5','graphics','celebrate','seat3','ready']){
       const msg={type:'menu_action',action:'remote',command};
       expect(validateIncomingMessage(msg)).toMatchObject({ok:true,value:msg});
     }

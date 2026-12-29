@@ -10,7 +10,7 @@ import { SwingProfile } from './swingProfile.js';
 import '../ui/matchDisplay.css';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
-import { unlockXP } from '../shared/progression.js';
+import { mastery, unlockXP } from '../shared/progression.js';
 import { powerDrive, shotPresets } from '../shared/shotPresets.js';
 import './style.css';
 import { GAME_CONFIG } from '../shared/config.js';
@@ -482,7 +482,7 @@ class ControllerApp {
       ? `${st.tutorial.index}:${st.tutorial.practicing}:${st.tutorial.completed}`
       : '';
     return [
-      isHost ? 1 : 0, Boolean(st?.doubles),st?.guestScreen,st?.myReady,st?.rivalReady,
+      isHost ? 1 : 0, Boolean(st?.doubles),st?.guestScreen,st?.winner,st?.myTeam,st?.myReady,st?.rivalReady,
       phase,
       mode,
       movement,
@@ -505,6 +505,7 @@ class ControllerApp {
     const r=rallyStatus(st.score,st.whoServes,st.targetScore ?? GAME_CONFIG.rules.pointsToWin,st.rallyCount,!!st.winner);
     const title=(st.competition ? st.competition+' · ':'')+(r.label ? r.label+' · ' : '')+'Rally '+st.rallyCount;
     if(el.dataset.title===title) return;
+    el.classList.toggle('clutch',r.matchPoint);
     el.dataset.title=title;
     el.innerHTML=title+r.meter;
   }
@@ -1292,6 +1293,10 @@ class ControllerApp {
 
     const lobby=phase==='lobby'||phase==='setup';
     const settings=st?.setup;
+    const wins=settings?.mastery??0;
+    const rank=mastery(wins);
+    const canCelebrate=phase==='result' && !!st?.winner &&
+      st.winner===(st.doubles?st.myTeam:st.guestScreen?2:1);
     const guest=!!st?.guestScreen;
     const duo=!!st?.doubles;
     const online=mode==='online_1v1';
@@ -1355,6 +1360,9 @@ class ControllerApp {
             <img loading="lazy" crossorigin="anonymous" src="${imageUrl('/portraits/'+c.id+'.webp')}" alt="">${c.name}<small>Energy ${capacity[c.id]}</small>${left>0?`<small>${left} XP left</small>`:''}</button>`;
         }).join('')}</div>
         <small>${passives[activeChar]}</small>
+        ${settings?.mastery!==undefined?`<div class="mastery-progress"><strong>${hero.name} · ${rank.title}</strong>
+          <span>${wins} wins</span><progress max="10" value="${Math.min(10,wins)}"></progress>
+          <small>${rank.next} · Victory gear</small></div>`:''}
         ${mode==='match'?remote('cycle','Opponent · '+opponent+' ↻'):''}
         <div class="choice-title">Movement</div>${movementPicker(activeMovement,'phone')}
         ${guest?'':`<div class="choice-title">Arena</div><div class="portrait-grid arenas">
@@ -1561,6 +1569,7 @@ class ControllerApp {
       ${labControls}
       ${tutorialControls}
       ${pauseControls}${phase==='paused'?displayOptions:''}
+      ${canCelebrate?`<div class="victory-action">${remote('celebrate','Celebrate · '+rank.celebration)}</div>`:''}
       ${resultControls}
       <div class="paddle-tools"><button type="button" class="btn btn-outline btn-sm" id="open-tools">${inPlay?'Settings':'Paddle settings'}</button>${inPlayControls}</div>
     `;

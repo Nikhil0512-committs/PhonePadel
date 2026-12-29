@@ -1,6 +1,6 @@
 import { imageUrl } from '../media.js';
 import { GAME_CONFIG } from '../shared/config.js';
-import { level, unlockXP, available, finishes, defaultGear, type Gear, type Profile, type MatchSetup } from '../shared/progression.js';
+import { mastery, level, unlockXP, available, finishes, defaultGear, type Gear, type Profile, type MatchSetup } from '../shared/progression.js';
 
 async function api<T>(path: string, data?: object): Promise<T> {
   const response = await fetch('/api/account/' + path, {
@@ -128,6 +128,14 @@ export function showProfile() {
       <progress max="100" value="${data.xp%100}"></progress>
       <p>${next ? next.name + ' unlocks in ' + (unlockXP[next.id]-data.xp) + ' XP' : 'All characters unlocked'}</p>
       <p>AI +100 win / +30 loss · Online +150 win / +50 loss</p>
+      <details class="mastery-book"><summary>Character mastery · ${ Object.values(data.mastery??{}).filter(n=>n>=10).length} / ${GAME_CONFIG.characters.length} legends</summary>
+        <p>Win with each player to unlock their title and victory gear. Celebrate from your phone after a win.</p>
+        ${GAME_CONFIG.characters.map(c=>{
+          const wins=data.mastery?.[c.id]??0,m=mastery(wins);
+          return `<article><strong>${c.name} · ${m.title}</strong> · ${wins} wins
+            <progress max="10" value="${Math.min(10,wins)}"></progress>${m.next}</article>`;
+        }).join('')}
+      </details>
       <div class="section-label">Match history</div>
       ${data.history.map(h=>`<article><strong>${h.mine>h.theirs?'Win':'Loss'} · ${h.mine}–${h.theirs} vs ${h.rival} · +${h.xp} XP</strong>
         <p>${new Date(h.played).toLocaleString()} · ${h.king?'King of the Court':h.stage!==undefined?'Challenge '+(h.stage+1)+(h.cleared?' cleared':' attempted'):h.doubles?'2v2 with '+h.doubles.partner:h.online?'1v1':h.difficulty} · ${GAME_CONFIG.themes[h.theme]?.label ?? ({indoor:'Indoor',beach:'Beach',rooftop:'Rooftop'} as Record<string,string>)[h.theme] ?? 'Legacy court'}</p>

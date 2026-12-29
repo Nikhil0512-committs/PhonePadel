@@ -306,6 +306,12 @@ export class GameAudio {
     }
   }
 
+  private clutch=false;
+  setClutch(on:boolean) {
+    if(on && !this.clutch) this.playCrowdCheer(.85,.13);
+    this.clutch=on;
+  }
+
   playCrowdCheer(durationSec = 0.9, level = 0.28): void {
     if (this.muted || !this.ensureReady() || !this.ctx || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;

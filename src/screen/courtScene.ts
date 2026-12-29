@@ -1,3 +1,4 @@
+import { Victory } from './victory.js';
 import { shadowFalloff, graphicsOptions, renderRatio, graphicsPicker, quality, type Quality } from './finish.js';
 import { PaddlePreview, type PaddlePose } from '../shared/paddlePose.js';
 import { loadModel } from './loadModel.js';
@@ -46,7 +47,7 @@ interface ArticulatedRigData {
 
 
 
-interface AvatarRig {
+export interface AvatarRig {
   preview?: PaddlePreview;
   root: THREE.Group;
   upperPivot: THREE.Group;
@@ -142,6 +143,23 @@ function createPickleballTexture(): THREE.CanvasTexture {
 export type TimingRingState = 'hidden' | 'approaching' | 'window' | 'perfect';
 
 export class CourtScene {
+  private victory?:Victory;
+  celebrate(wins:number){
+    if(this.victory)return false;
+    const rig=this.rig(this.viewPlayer);
+    const name=GAME_CONFIG.characters.find(c=>c.id===rig.characterId)?.name;
+    if(!name)return false;
+    this.victory=new Victory(rig,wins,name);
+    this.triggerCrowdCheer(1);
+    return true;
+  }
+  endCelebration(){
+    if(!this.victory)return;
+    this.victory.dispose();
+    this.victory=undefined;
+    this.lastShadowMs=-Infinity;
+  }
+
   private quality:Quality=(()=>{
     const preset=window.innerWidth>=1280?'2K':'Performance';
     try {return quality(localStorage.getItem('phonepadel.graphics')??preset);} catch {return preset;}
@@ -994,6 +1012,7 @@ export class CourtScene {
 
   update(params: {
     dt: number;
+    result?:boolean;
     ballPos: Vec3;
     ballActive: boolean;
     ballTrailEnabled?: boolean;
@@ -1280,7 +1299,14 @@ export class CourtScene {
       this.lastShadowMs = shadowNow;
     }
     if(this.warmEffects && !ballTrailEnabled) this.prepareEffects();
-    this.renderer.render(this.scene, this.camera);
+    let posing=false;
+    if(this.victory){
+      const other=this.viewPlayer===1?this.p2Avatar:this.p1Avatar;
+      posing=!!params.result && this.victory.render(this.renderer,this.scene,this.camera.aspect,
+        [other.root,...this.partners.map(p=>p.root),this.ballMesh,this.shadowMesh,this.footShadows,this.trail]);
+      if(!posing)this.endCelebration();
+    }
+    if(!posing)this.renderer.render(this.scene, this.camera);
     if (this.preview?.renderer.domElement.isConnected) this.drawPreview(shadowNow);
     this.camera.position.x = baseX;
     this.camera.position.y = baseY;

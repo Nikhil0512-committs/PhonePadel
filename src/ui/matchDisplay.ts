@@ -19,5 +19,5 @@ export function rallyStatus(score:{p1:number;p2:number},server:PlayerSlot,target
   const label=[matchPoint?'Match Point':'',heat].filter(Boolean).join(' · ');
   const progress=Math.min(blazingThreshold,count);
   const meter='<div class="rally-track '+(heat?'hot':'')+'" role="progressbar" aria-label="Rally progress" aria-valuemin="0" aria-valuemax="'+blazingThreshold+'" aria-valuenow="'+progress+'"><span style="width:'+100*progress/blazingThreshold+'%"></span></div>';
-  return {label,meter};
+  return {label,meter,matchPoint};
 }

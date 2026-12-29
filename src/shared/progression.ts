@@ -43,6 +43,15 @@ export function available(id:number,xp:number,solar:boolean) {
   const item=finishes[id];
   return Number.isInteger(id) && !!item && xp>=item.xp && (!item.challenge || solar);
 }
+export function mastery(wins:number) {
+  const tier=wins>=10?3:wins>=5?2:wins>=3?1:0;
+  return {
+    tier, title:['Rookie','Contender','Ace','Legend'][tier]!,
+    next:['3 wins · Signature paddle','5 wins · Champion jersey','10 wins · Victory spin','Mastered'][tier]!,
+    celebration:['Paddle salute','Paddle salute','Victory jump','Victory spin'][tier]!,
+  };
+}
+
 export interface Profile {
   gear?:Gear;
   solar?:boolean;
@@ -50,6 +59,7 @@ export interface Profile {
   xp: number;
   wins: number;
   losses: number;
+  mastery?:Partial<Record<CharacterId,number>>;
   history: HistoryEntry[];
 }
 

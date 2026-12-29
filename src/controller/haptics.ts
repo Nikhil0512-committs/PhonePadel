@@ -5,7 +5,7 @@ export const patterns={
   dink:[12],drop:[19],drive:[36],serve:[28],volley:[21,18,10],topspin:[22,25,24],
   slice:[12,18,29],lob:[26,30,12],smash:[66],bandeja:[35,17,18],
   perfect:[16,28,19],super:[25,22,25,22,55],point:[30,45,55],fault:[56,54,56],
-  charged:[15,30,36],tired:[48,65,16],pressure:[23,72,32],victory:[28,35,28,35,72],defeat:[67,70,23]
+  charged:[15,30,36],tired:[48,65,16],pressure:[19,65,27,260,17,65,26],victory:[28,35,28,35,72],defeat:[67,70,23]
 };
 type Cue=keyof typeof patterns;
 const levels={off:0,light:.62,normal:1,strong:1.45};
@@ -72,8 +72,8 @@ export class Haptics {
       this.lastHit=s.impact.id;
       this.play(s.impact.sweet?'perfect':s.impact.shot,true);
     }
-    const pressure=!s.rallyCount && s.whoServes===me &&
-      rallyStatus(s.score,s.whoServes,s.targetScore??11,0,false).label==='Match Point';
+    const pressure=!s.rallyCount &&
+      rallyStatus(s.score,s.whoServes,s.targetScore??11,0,false).matchPoint;
     if(pressure&&!this.pressure)this.play('pressure');
     this.pressure=pressure;
     if(!s.doubles && (s.superCharge??0)>=100 && (prev?.superCharge??0)<100)this.play('charged');

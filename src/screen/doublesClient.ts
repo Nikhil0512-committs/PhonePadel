@@ -105,7 +105,7 @@ export class DoublesClient {
       } else if(data.seats) {
         const l:Lobby=data;
         this.status='';
-        if(l.reward && !this.lobby?.reward) void refreshProfile().catch(()=>{});
+        if(l.reward && !this.lobby?.reward) void refreshProfile().then(()=>{if(!this.closed)this.broadcast();}).catch(()=>{});
         if(l.round!==this.lobby?.round) {
           this.analysis=new MatchAnalysis();
           document.querySelector<HTMLDialogElement>('dialog.analysis')?.close();
@@ -131,6 +131,8 @@ export class DoublesClient {
           this.sceneReady=true;
         }
       } else this.frame(data);
+      // A round can return directly to the lobby without another render.
+      if(!this.current)this.scene.endCelebration();
       this.draw();
     };
     ws.onclose=()=>{
@@ -192,6 +194,11 @@ export class DoublesClient {
   swing(swing:SwingEvent) { if(performance.now()>=this.introEnd && this.current && !this.current.paused) this.send({...swing,type:'swing'}); }
   remote(command:string) {
     const l=this.lobby;
+    if(command==='celebrate'){
+      if(l && (!l.king || !(l.me%2)) && this.current?.rules.winner===team(l.me) &&
+         this.scene.celebrate(profile?.mastery?.[l.seats[l.me]!.character]??0)) this.audio.playCrowdCheer();
+      return;
+    }
     if(command==='leave')return this.action('leave');
     if(!l && !this.status.endsWith('…') && /^(friends|king|bots|challenge|easy|medium|hard|to5|to7|to11|best[135]|join[0-9]{6})$/.test(command))
       return this.action(command);
@@ -217,6 +224,7 @@ export class DoublesClient {
       this.ws?.close();
       this.root.onclick=null;
       sessionStorage.removeItem(storageKey);
+      this.scene.endCelebration();
       this.scene.setDoubles(false);
       this.scene.clearTrail();
       this.exit();
@@ -323,10 +331,11 @@ export class DoublesClient {
     this.viewKey=view;
     if(live) {
       const rally=rallyStatus(f.rules,f.rules.server,l.target??11,f.rules.rallyCount,!!f.rules.winner);
+      this.audio.setClutch(rally.matchPoint);
       closeRulebook();
       this.root.innerHTML=`<div class="duo-hud"><b>${score}</b><div>${king?(l.me%2?'Spectator':l.seats[l.me]!.name):seatLabel(l.me)+' · You'} &nbsp; / &nbsp; To ${l.target} &nbsp; / &nbsp; ${prompt}</div>
           ${objective?'<small class="objective">'+objective+'</small>':''}
-          <span class="duo-rally">${rally.label ? rally.label+' · ' : ''}Rally ${f.rules.rallyCount}</span>
+          <span class="duo-rally ${rally.matchPoint?'clutch':''}">${rally.label ? rally.label+' · ' : ''}Rally ${f.rules.rallyCount}</span>
           ${rally.meter}
           <section class="duo-energy">${(king?[0,2]:[0,2,1,3]).map(i=>
             `<img class="duo-face" alt="" crossorigin="anonymous" src="${imageUrl(`/portraits/${l.seats[i]!.character}.webp`)}">`+energyBar(i,king?(i===0?'A':'B'):seatLabel(i))).join('')}</section></div>
@@ -335,6 +344,7 @@ export class DoublesClient {
       this.energyDisplay.update(f.energy ?? []);
       return;
     }
+    this.audio.setClutch(false);
     const pairing=this.paired?'Choose your next action on your phone.':
       `<div class="duo-pair"><img width="150" src="${this.qr}" alt="Pair phone">Scan to connect · ${this.phone}</div>`;
     const seats=l?.seats.map((s,i)=>`<div class="duo-seat ${i===l.me?'mine':''}">
@@ -409,7 +419,7 @@ export class DoublesClient {
       (this.renderTime-start.time)/Math.max(.0001,end.time-start.time))));
     const me=avatars[l.me]!.pos;
     const near=Math.hypot(me.x-ball.x,me.z-ball.z)<1.9;
-    this.scene.update({dt:Math.min(dt,.06),paused:f.paused,ballActive:true,ballPos:ball,ballTrailEnabled:!f.rules.awaitingServe,
+    this.scene.update({dt:Math.min(dt,.06),result:!!latest.rules.winner,paused:f.paused,ballActive:true,ballPos:ball,ballTrailEnabled:!f.rules.awaitingServe,
       landingPos:f.landing,landingInBounds:!!f.landing && isInBounds(f.landing.x,f.landing.z),
       timingRingState:l.king && l.me%2?'hidden':f.cover!==l.me?'approaching':near?'perfect':'window',timingRingProgress:1,
       turnPosition:f.paused || f.rules.winner || f.notice ? undefined :

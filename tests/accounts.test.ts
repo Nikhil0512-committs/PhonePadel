@@ -72,7 +72,7 @@ it('saves completed CPU and online matches once, applies locks and isolates acco
       await request('begin',host,{...setup,id,online});
       await request('finish',host,{...stats,id,p1,p2});
     }
-    expect((await request('me',host)).data).toMatchObject({xp:330,wins:2,losses:2});
+    expect((await request('me',host)).data).toMatchObject({xp:330,wins:2,losses:2,mastery:{jake:2}});
     const rivals=(await request('rivals',host)).data;
     expect(rivals).toHaveLength(1);
     expect(rivals[0]).toMatchObject({name:'bob',wins:1,losses:1,margin:3,rally:8,avatar:'maya',streak:1,form:'WL',weekly_wins:1,weekly_losses:1,speed:64,closest:'5–2',smash:61});
@@ -81,7 +81,7 @@ it('saves completed CPU and online matches once, applies locks and isolates acco
     await request('gear',host,{paddle:3,trail:1,impact:2});
     expect((await request('me',host)).data.gear).toEqual({paddle:3,trail:1,impact:2});
     const other = (await request('me',guest)).data;
-    expect(other).toMatchObject({xp:200,wins:1,losses:1});
+    expect(other).toMatchObject({xp:200,wins:1,losses:1,mastery:{maya:1}});
     expect(other.history[0]).toMatchObject({mine:2,theirs:5,xp:50,player:'maya',hits:7,rival:'alice'});
     await request('begin',host,{...setup,id:randomUUID(),player:'marcus'});
   } finally {

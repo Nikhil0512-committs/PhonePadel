@@ -1,3 +1,4 @@
+import { mastery } from '../src/shared/progression';
 import { it, expect } from 'vitest';
 import { rallyStatus, unlockHint } from '../src/ui/matchDisplay';
 
@@ -24,4 +25,10 @@ it('requires serve and a winning margin for match point',()=>{
   expect(rallyStatus({p1:10,p2:11},2,11,5).label).toBe('Match Point · On Fire');
   expect(rallyStatus({p1:6,p2:3},1,7,0).label).toBe('Match Point');
   expect(rallyStatus({p1:7,p2:3},1,7,0,true).label).toBe('');
+});
+
+it('unlocks character celebrations and gear at lifetime win milestones',()=>{
+  expect([0,2,3,4,5,9,10,60].map(w=>mastery(w).tier)).toEqual([0,0,1,1,2,2,3,3]);
+  expect(mastery(5).celebration).toBe('Victory jump');
+  expect(mastery(10).celebration).toBe('Victory spin');
 });

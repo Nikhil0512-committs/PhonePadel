@@ -17,8 +17,8 @@ import '../ui/matchDisplay.css';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
 import { DoublesClient } from './doublesClient.js';
-import { accountLabel, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
-import { level, unlockXP } from '../shared/progression.js';
+import { profile as account, accountLabel, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
+import { mastery, level, unlockXP } from '../shared/progression.js';
 import { MatchCommentary } from './commentary.js';
 import { powerDrive, shotPresets } from '../shared/shotPresets.js';
 import './style.css';
@@ -1304,6 +1304,11 @@ export class PhonePadelScreenApp {
 
   private remoteOption(command:string) {
     const setup=this.phase==='lobby'||this.phase==='setup';
+    if(command==='celebrate' && !this.doubles){
+      if(this.phase==='result' && this.rules.winner===(this.isOnlineGuest?2:1) &&
+         this.courtScene.celebrate(account?.mastery?.[this.playerCharacter]??0)) this.audio.playCrowdCheer();
+      return;
+    }
     if(command==='sound')this.audio.toggleMute();
     else if(command==='voice')this.audio.toggleCommentary();
     else if(command==='graphics' && (setup||this.phase==='paused') && (!this.doubles || this.doubles.showMenu))this.courtScene.nextGraphics();
@@ -3393,6 +3398,7 @@ export class PhonePadelScreenApp {
         status:this.guestJoinError || (isGuest&&!this.guestHostConnected?'Waiting for host':this.guestBanner),graphics:this.courtScene.graphicsMode,sound:!this.audio.isMuted(),
         voice:this.audio.commentaryLabel,busy:!!this.guestConnected};
     this.doubles?.phoneState(msg);
+    if(msg.setup && account && msg.character)msg.setup.mastery=account.mastery?.[msg.character]??0;
     let needsWs = false;
     for (const p of this.players) {
       if (p.connected && !this.rtcHub.send(p.slot, msg)) {
@@ -3607,6 +3613,7 @@ export class PhonePadelScreenApp {
 
     this.courtScene.update({
       dt: frameDt,
+      result:this.phase==='result',
       ballPos: renderBallPos,
       ballActive: this.ball.active || showServePreview,
       ballTrailEnabled: this.ball.active,
@@ -4281,6 +4288,7 @@ export class PhonePadelScreenApp {
   }
 
   private renderHud(): void {
+    if(this.phase!=='match')this.audio.setClutch(false);
     if (this.phase === 'lobby' || this.phase === 'setup' || this.phase === 'tutorial') {
       this.hudRoot.innerHTML = '';
       return;
@@ -4340,6 +4348,8 @@ export class PhonePadelScreenApp {
     const mySuperArmed = isGuest ? this.p2SuperArmed : this.superArmed;
 
     const rally = rallyStatus(this.rules,curServer,this.targetScore,this.rules.rallyCount,!!this.rules.winner);
+    const clutch=this.phase==='match' && !isWall && rally.matchPoint;
+    this.audio.setClutch(clutch);
     const serveLabel = (curServer === 1 ? this.rules.p1+'–'+this.rules.p2 : this.rules.p2+'–'+this.rules.p1)+' · '+curServeSide;
     const scoreBoxHtml = isWall
       ? `
@@ -4363,7 +4373,7 @@ export class PhonePadelScreenApp {
             ${energyBar(mySlot-1)}
           </div>
           <div class="score-meta">
-            <div class="serve-side-pill ${rally.label ? 'rally-hot' : ''}">${rally.label || (curAwaitingServe ? serveLabel : 'In play')}</div>
+            <div class="serve-side-pill ${clutch?'clutch':''} ${rally.label ? 'rally-hot' : ''}">${rally.label || (curAwaitingServe ? serveLabel : 'In play')}</div>
             <div class="rally-pill">To ${this.targetScore} · Rally ${this.rules.rallyCount}${isOnline && this.bestOf>1 ? ` · BO${this.bestOf} · ${isGuest?this.series.p2:this.series.p1}–${isGuest?this.series.p1:this.series.p2}` : ''}</div>
             ${rally.meter}
           </div>
@@ -4565,6 +4575,7 @@ export class PhonePadelScreenApp {
             ${unlockHint(xp())}
             ${isOnline ? `<div class="lobby-pill">${this.bestOf===1?'Rematch series':'Best of '+this.bestOf} · You ${myWins} – ${rivalWins} Rival · ${complete?(myWins>rivalWins?'Series won!':'Series lost'):serveNext?'You serve next':'Rival serves next'}</div>` : ''}
             <div class="xp-line"><span>Level ${level(xp())}</span><div><i style="width:${xp()%100}%"></i></div>${xp()%100} / 100 XP</div>
+            ${account?`<div class="mastery-result">${myName} · ${mastery(account.mastery?.[this.playerCharacter]??0).title} · ${account.mastery?.[this.playerCharacter]??0} wins</div>`:''}
             <div class="result-score final-score"><img crossorigin="anonymous" src="${imageUrl(`/portraits/${this.playerCharacter}.webp`)}" alt="">${isGuest ? this.rules.p2 : this.rules.p1} – ${isGuest ? this.rules.p1 : this.rules.p2}<img crossorigin="anonymous" src="${imageUrl(`/portraits/${this.cpuCharacter}.webp`)}" alt=""></div>
             <div class="stats-grid">
               <div class="stat-tile"><span>Longest Rally</span><strong>${this.rules.longestRally}${this.rules.longestRally>=GAME_CONFIG.juices.blazingThreshold?' · Blazing':this.rules.longestRally>=GAME_CONFIG.juices.onFireThreshold?' · On fire':''}</strong></div>

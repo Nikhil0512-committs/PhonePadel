@@ -50,3 +50,19 @@ it('deduplicates doubles vibrations and safely ignores missing vibration support
   vi.stubGlobal('navigator',{});
   expect(h.play('smash',true)).toBe(false);
 });
+
+it('cues both sides once at match point and stays silent at deuce',()=>{
+  const vibrate=vi.fn(()=>true);
+  vi.stubGlobal('navigator',{vibrate});vi.stubGlobal('document',{hidden:false});
+  for(const myTeam of [1,2] as const){
+    vibrate.mockClear();
+    const h=new Haptics();
+    const s={phase:'match',doubles:true,myTeam,rallyCount:0,whoServes:1,
+      targetScore:5,score:{p1:4,p2:4}} as StateMessage;
+    h.state(null,s);
+    expect(vibrate).not.toHaveBeenCalled();
+    const next={...s,score:{p1:5,p2:4}};
+    h.state(s,next);h.state(next,next);
+    expect(vibrate).toHaveBeenCalledExactlyOnceWith(patterns.pressure);
+  }
+});

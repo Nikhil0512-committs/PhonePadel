@@ -1719,3 +1719,17 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
  .screen-hub.paired .screen-pair{padding-top:16px}.screen-hub.paired .screen-pair p{margin:6px 0}
  .screen-hub.paired .screen-selection{margin-top:12px}.screen-hub.paired h1{margin:6px 0}
 }
+
+.mastery-book{padding:12px 0}
+.mastery-book summary{cursor:pointer;color:#6df6ce;font-weight:800}
+.mastery-result{font-size:14px;font-weight:700;color:#85f8db}
+.victory-show :is(.overlay-backdrop,.hud-layer,.duo-bg){visibility:hidden}
+.victory-caption{position:fixed;bottom:3%;left:50%;transform:translateX(-50%);z-index:100;
+ color:#fff5cb;background:#091929eb;border-bottom:3px solid #ffcb61;border-radius:14px;
+ padding:12px 30px;font-size:clamp(18px,3vw,38px);font-weight:900;white-space:nowrap;pointer-events:none}
+.score-meta .serve-side-pill.clutch,.duo-rally.clutch{color:#ffdf86;background:#46240eeb;
+ border-radius:12px;padding:5px 10px;box-shadow:0 0 0 1px #ffc046cc}
+@media(prefers-reduced-motion:no-preference){
+  .score-meta .serve-side-pill.clutch,.duo-rally.clutch{animation:clutchGlow 1.6s ease-in-out infinite alternate}
+  @keyframes clutchGlow{to{box-shadow:0 0 16px #ffb33177,inset 0 0 0 1px #ffdc91}}
+}
