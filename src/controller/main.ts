@@ -8,6 +8,7 @@ import { WristTracker } from '../shared/paddlePose.js';
 import { motionTime } from './motionClock.js';
 import { SwingProfile } from './swingProfile.js';
 import '../ui/matchDisplay.css';
+import { requestExit, syncExit, confirmingExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
 import { mastery, unlockXP } from '../shared/progression.js';
@@ -333,6 +334,7 @@ class ControllerApp {
           closeRulebook();
         }
         if(this.step==='ready')this.haptics.state(this.gameState,msg);
+        syncExit(msg.phase);
         this.gameState = msg;
         // Do not clobber safety/connect/motion/calibration UI while the player is setting up.
         if (this.step === 'ready') {
@@ -687,7 +689,7 @@ class ControllerApp {
       };
 
       // Handle calibration hold-still capture
-      if (this.step === 'ready' && this.touchOnly) return;
+      if (this.step === 'ready' && (this.touchOnly || confirmingExit())) return;
       if (this.step === 'calibrate' && this.calStage === 'hold_still') {
         if(sample.t>=this.calHoldStartMs && (hasLinearAccel || hasGravity))
           this.calHoldSamples.push(sample);
@@ -1316,7 +1318,6 @@ class ControllerApp {
     const displayOptions=`<div class="display-options">
       ${remote('graphics','Graphics · '+(settings?.graphics==='2K'?'2K · 1440p':settings?.graphics??'Auto'))}
       ${remote('sound',settings?.sound?'Sound on':'Sound off')}
-      ${remote('voice','Commentary · '+(settings?.voice??'Auto'))}
     </div>`;
     const modeTabs=guest?'':`<div class="game-tabs">
       ${[['match','Vs AI'],['online_1v1','1v1'],['wall_rally','Wall']].map(([value,label])=>
@@ -1420,7 +1421,7 @@ class ControllerApp {
           </div>
           <div class="btn-row">
             ${mode==='online_1v1'?'':'<button type="button" class="btn btn-sun btn-sm" id="restart-btn">Restart</button>'}
-            <button type="button" class="btn btn-danger btn-sm" id="quit-btn">Quit to Lobby</button>
+            <button type="button" class="btn btn-danger btn-sm" id="quit-btn">Exit match</button>
           </div>
         `
         : '';
@@ -1440,6 +1441,7 @@ class ControllerApp {
         ? `
           <div class="btn-row">
             <button type="button" class="btn btn-outline btn-sm" id="pause-btn">Pause</button>
+            <button type="button" class="btn btn-danger btn-sm" id="quit-btn">Exit</button>
             <button type="button" class="btn btn-outline btn-sm" id="recal-btn">Recalibrate</button>
           </div>
         `
@@ -1576,7 +1578,9 @@ class ControllerApp {
 
     this.mainCardEl.classList.toggle('menu-view',lobby);
     this.mainCardEl.querySelectorAll<HTMLButtonElement>('[data-remote]').forEach(btn=>btn.onclick=()=>{
-      this.sendGameMsg({type:'menu_action',action:'remote',command:btn.dataset.remote!});
+      const send = () => this.sendGameMsg({type:'menu_action',action:'remote',command:btn.dataset.remote!});
+      if (btn.dataset.remote==='leave') requestExit(phase,send);
+      else send();
     });
     const form=this.mainCardEl.querySelector<HTMLFormElement>('.phone-join');
     if(form)form.onsubmit=e=>{
@@ -1783,7 +1787,7 @@ class ControllerApp {
       this.sendMenuAction('restart'),
     );
     this.mainCardEl.querySelector('#quit-btn')?.addEventListener('click', () =>
-      this.sendMenuAction('quit'),
+      requestExit(phase,()=>this.sendMenuAction('quit')),
     );
     this.mainCardEl.querySelector('#rematch-btn')?.addEventListener('click', () =>
       this.sendMenuAction('rematch'),

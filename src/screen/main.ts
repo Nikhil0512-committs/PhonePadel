@@ -7,19 +7,17 @@ import { hideLineup, showLineup } from './lineup.js';
 import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
 import { Stamina } from '../shared/stamina.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
-import { previousCpu, previousRival } from './profile.js';
-import type { Encounter } from './commentary.js';
 import { OpponentRead } from './opponent.js';
 import { AvatarTrack, PacketTiming, SnapshotClock, ballAtFrame } from './playback.js';
 import { defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
+import { requestExit, syncExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
 import { DoublesClient } from './doublesClient.js';
 import { profile as account, accountLabel, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
 import { mastery, level, unlockXP } from '../shared/progression.js';
-import { MatchCommentary } from './commentary.js';
 import { powerDrive, shotPresets } from '../shared/shotPresets.js';
 import './style.css';
 import QRCode from 'qrcode';
@@ -105,6 +103,8 @@ interface ServerInfo {
 }
 
 export class PhonePadelScreenApp {
+  private exitButton?: HTMLButtonElement;
+  private exitPhase:StateMessage['phase']='lobby';
   private readonly record = new MatchRecord();
   private screenToken = '';
   private readonly audio = new GameAudio();
@@ -159,9 +159,6 @@ export class PhonePadelScreenApp {
   private p2SuperCharge = 0;
   private p2SuperArmed = false;
   private slowMoTimerMs = 0;
-  private commentary = new MatchCommentary();
-  private lastCalloutText = '';
-  private lastCalloutTimerMs = 0;
   private analysis=new MatchAnalysis();
   private matchStats: MatchStats = {
     p1Hits: 0,
@@ -184,7 +181,6 @@ export class PhonePadelScreenApp {
   private onlineHostCode = '';
   private guestToken = '';
   private guestConnected = false;
-  private encounter?: Encounter;
   private guestReady = false;
   private guestHostConnected = false;
   private guestJoinError = '';
@@ -331,7 +327,11 @@ export class PhonePadelScreenApp {
     this.hudRoot = document.createElement('div');
     this.hudRoot.className = 'hud-layer';
     this.overlayRoot = document.createElement('div');
-    app.append(sceneRoot, this.hudRoot, this.overlayRoot);
+    const exit = this.exitButton = document.createElement('button');
+    exit.className = 'screen-exit';
+    exit.hidden = true;
+    exit.onclick = () => requestExit(this.exitPhase, () => this.handleMenuAction(1,'quit'));
+    app.append(sceneRoot, this.hudRoot, this.overlayRoot, exit);
 
     this.courtScene = new CourtScene(sceneRoot);
     this.courtScene.setGear(equipped());
@@ -810,7 +810,6 @@ export class PhonePadelScreenApp {
 
       case 'guest_screen_status': {
         if (this.isOnlineGuest) break;
-        if(!msg.connected) this.encounter=undefined;
         this.guestConnected = msg.connected;
         if (msg.connected) {
           this.mode = 'online_1v1';
@@ -1102,10 +1101,6 @@ export class PhonePadelScreenApp {
 
   private resetMatchStats(): void {
     this.opponentRead = new OpponentRead();
-    this.commentary = new MatchCommentary();
-    this.lastCalloutText = '';
-    this.lastCalloutTimerMs = 0;
-    this.audio.stopCommentary();
     this.matchStats = {
       p1Hits: 0,
       p1PerfectHits: 0,
@@ -1135,19 +1130,6 @@ export class PhonePadelScreenApp {
       p2Winners: this.p2Winners,
       p2Faults: this.p2Faults,
     };
-  }
-
-  private commentatorName(slot: PlayerSlot): string {
-    if (this.playerCharacter === this.cpuCharacter) return 'Player ' + slot;
-    return this.getCharProfile(slot === 1 ? this.playerCharacter : this.cpuCharacter).name;
-  }
-
-  private triggerCallout(text?: string, priority = false): void {
-    if (!text) return;
-    this.lastCalloutText = text;
-    this.lastCalloutTimerMs = Math.max(2100, text.length * 62);
-    this.hudStateDirty = true;
-    this.audio.speakCallout(text, priority);
   }
 
   private clearBufferedSwing(): void {
@@ -1311,7 +1293,6 @@ export class PhonePadelScreenApp {
       return;
     }
     if(command==='sound')this.audio.toggleMute();
-    else if(command==='voice')this.audio.toggleCommentary();
     else if(command==='graphics' && (setup||this.phase==='paused') && (!this.doubles || this.doubles.showMenu))this.courtScene.nextGraphics();
     else if(this.doubles)this.doubles.remote(command);
     else if(setup && !this.isOnlineGuest){
@@ -1390,6 +1371,10 @@ export class PhonePadelScreenApp {
       return;
     }
     if (action === 'quit' && this.isOnlineGuest) {
+      // Queue the deliberate quit on the ordered relay before closing the guest socket.
+      if (this.peerTransport.status === 'connected') {
+        this.peerTransport.send({type:'peer_relay',payload:{type:'guest_action',action:'quit'}});
+      } else this.peerLink?.send({type:'guest_action',action:'quit'});
       this.leaveOnlineMatch();
       return;
     }
@@ -1456,6 +1441,10 @@ export class PhonePadelScreenApp {
         this.startSelectedMode();
         break;
       case 'quit':
+        this.pausedByDisconnect = false;
+        this.clearBufferedSwing();
+        this.courtScene.setFireLevel(0);
+        this.courtScene.clearTrail();
         this.guestReady=this.p1Ready=false;
         this.phase = 'lobby';
         this.ball.active = false;
@@ -1568,6 +1557,11 @@ export class PhonePadelScreenApp {
     window.addEventListener('keydown', (ev) => {
       this.audio.unlock();
       if (ev.repeat || document.querySelector('dialog[open]')) return;
+      if(ev.code==='Escape' && this.exitButton && !this.exitButton.hidden) {
+        ev.preventDefault();
+        this.exitButton.click();
+        return;
+      }
       if(ev.target instanceof HTMLInputElement) {
         if(ev.code==='Enter') {
           if(this.doubles) this.doubles.action('join');
@@ -1676,7 +1670,6 @@ export class PhonePadelScreenApp {
     } else this.courtScene.setGear(defaultGear,2);
     if (this.mode !== 'online_1v1' || this.phase === 'lobby' || this.phase === 'setup' ||
         seriesWon(this.bestOf,this.series.p1,this.series.p2)) this.series = { p1: 0, p2: 0 };
-    if(this.phase!=='result' || this.mode!=='online_1v1') this.encounter=undefined;
     this.audio.unlock();
     this.courtScene.setMode(this.mode === 'wall_rally' ? 'wall_rally' : 'match');
     this.courtScene.setRuleset(this.ruleset);
@@ -1727,10 +1720,6 @@ export class PhonePadelScreenApp {
         ruleset: this.ruleset, difficulty: this.difficulty, player: this.playerCharacter,
         opponent: this.cpuCharacter, room: this.roomCode, screenToken: this.screenToken,
       });
-      this.triggerCallout(this.commentary.opening(
-        performance.now(), this.commentatorName(this.rules.server), this.commentatorName(this.rules.server === 1 ? 2 : 1), this.targetScore,
-        this.mode==='online_1v1' ? this.encounter : previousCpu(this.cpuCharacter,this.difficulty),
-      ));
     }
     this.broadcastState();
     if (!this.isOnlineGuest && this.mode === 'online_1v1') {
@@ -1851,11 +1840,10 @@ export class PhonePadelScreenApp {
       recordServe(this.rules);
       this.stamina?.[slot].contact(swing.power);
       this.analysis?.hit(slot===1?0:2,'serve',false,Math.round(Math.hypot(this.ball.vel.x,this.ball.vel.y,this.ball.vel.z)*3.6));
-      this.commentary.shot(performance.now(), '', 'serve');
       this.cpuMoveDelayMs = GAME_CONFIG.ai[this.difficulty].reactionDelayMs;
       this.courtScene.setShotColor('serve',slot);
       this.courtScene.triggerSwingAnim(slot, swing.side, 'serve', this.ball.pos);
-      this.audio.playPaddleHit(swing.power, 'serve');
+      this.audio.playPaddleHit(swing.power, 'serve', slot===2);
       this.courtScene.spawnBurst(startPos, SHOT_COLORS.serve, 12, 3.0);
       const popup = `${labelPrefix}SERVE`;
       this.showShotPopup(popup, 'perfect');
@@ -2007,7 +1995,7 @@ export class PhonePadelScreenApp {
       this.courtScene.triggerSwingAnim(slot, swing.side, planned.shotType, this.ball.pos);
       this.courtScene.spawnBurst(this.ball.pos, '#ffffff', 28, 6.4);
       this.courtScene.spawnBurst(this.ball.pos, profile.accentColor, 20, 5.2);
-      this.audio.playSuperShot();
+
       this.courtScene.triggerShake(0.32);
       popupText = `⚡ ${labelPrefix}${profile.superName.toUpperCase()} · ${speedKmh} km/h!`;
       popupClass = 'perfect';
@@ -2026,17 +2014,14 @@ export class PhonePadelScreenApp {
       this.triggerHitJuice(planned.shotType, swing.power, planned.timingLabel, speedKmh);
     }
 
+    this.audio.playPaddleHit(useSuper ? 1 : swing.power, planned.shotType, slot===2, planned.timingLabel==='PERFECT');
     if(planned.timingLabel==='PERFECT') {
       this.courtScene.sweetSpot(this.ball.pos);
-      this.audio.playSweetSpot();
     }
     if(!useSuper && planned.timingLabel==='PERFECT') {
       popupText=labelPrefix+'SWEET SPOT · '+planned.shotType.toUpperCase();
       this.showShotPopup(popupText,'perfect');
     }
-    this.triggerCallout(this.commentary.shot(
-      performance.now(), this.commentatorName(slot), planned.shotType, speedKmh, useSuper ? profile.superName : undefined,
-    ));
     // On-fire rally FX
     if (this.rules.rallyCount >= GAME_CONFIG.juices.blazingThreshold) {
       this.courtScene.setFireLevel(2);
@@ -2112,12 +2097,12 @@ export class PhonePadelScreenApp {
     this.wallBouncesSinceHit = 0;
     this.wallHitWallThisShot = false;
     this.wallRallyCount += 1;
-    this.triggerCallout(this.commentary.wall(performance.now(), this.wallRallyCount, this.bestWallRally));
     if (this.wallRallyCount > this.bestWallRally) this.bestWallRally = this.wallRallyCount;
 
     const speedKmh = Math.round(Math.hypot(planned.velocity.x, planned.velocity.y, planned.velocity.z) * 3.6);
     this.courtScene.setShotColor(planned.shotType);
     this.courtScene.triggerSwingAnim(1, swing.side, planned.shotType, this.ball.pos);
+    this.audio.playPaddleHit(swing.power, planned.shotType, false, timingInfo.label==='PERFECT');
     this.triggerHitJuice(planned.shotType, swing.power, timingInfo.label, speedKmh);
     this.sendFeedback(1, 'hit', planned.shotType, timingInfo.label, `${speedKmh} km/h`, swing.power);
     this.broadcastState();
@@ -2193,7 +2178,6 @@ export class PhonePadelScreenApp {
   }
 
   private triggerHitJuice(shot: ShotType, power: number, timing: TimingLabel, speedKmh = 0): void {
-    this.audio.playPaddleHit(power, shot);
     const shotColor = SHOT_COLORS[shot];
     this.courtScene.spawnBurst(
       this.ball.pos,
@@ -2232,7 +2216,6 @@ export class PhonePadelScreenApp {
 
     const p1Won = outcome.winner === 1;
     if (p1Desc.tone === 'fault') {
-      this.audio.playFault();
       setTimeout(() => {
         if (this.phase === 'match' || this.phase === 'result') {
           if(outcome.scored) this.audio.playPoint(false);
@@ -2264,9 +2247,6 @@ export class PhonePadelScreenApp {
     }
 
     if (this.rules.winner) this.slowMoTimerMs = GAME_CONFIG.juices.slowMoDurationMs;
-    const winnerName = this.commentatorName(outcome.winner);
-    const line = this.commentary.point(performance.now(), this.rules, outcome, winnerName);
-    this.triggerCallout(line, true);
 
     this.sendPlayerFeedback(
       1,
@@ -2294,18 +2274,12 @@ export class PhonePadelScreenApp {
 
     if (this.rules.winner) {
       if (this.mode === 'online_1v1') this.series[this.rules.winner === 1 ? 'p1' : 'p2']++;
-      const last:Encounter={mine:this.rules.p1,theirs:this.rules.p2,series:{...this.series}};
-      if(this.mode==='online_1v1') this.encounter=last;
-      const resultId=this.record.id;
       void this.record.save({
         p1: this.rules.p1, p2: this.rules.p2, rally: this.rules.longestRally,
         speed: this.matchStats.fastestShotKmh, smash1:this.smash1, smash2:this.smash2, hits1: this.matchStats.p1Hits, hits2: this.p2Hits,
         perfect1: this.matchStats.p1PerfectHits, perfect2: this.p2PerfectHits,
       }, () => {
         this.refreshProgress();
-        if(resultId && this.encounter===last) void previousRival(resultId).then(r=>{
-          if(r && this.encounter===last) { last.wins=r.wins; last.losses=r.losses; }
-        }).catch(()=>{}); // Scores still work offline.
       });
       // Hold brief dramatic slow-motion before showing Result overlay
       setTimeout(() => {
@@ -2601,7 +2575,6 @@ export class PhonePadelScreenApp {
     if (lesson.demoIsServe) {
       const attempt = checkServeAttempt(1, this.p1Pos.z, swing.lift);
       if (!attempt.ok) {
-        this.audio.playFault();
         this.setTutorialFeedback(attempt.reason, 'err');
         this.sendFeedback(1, 'fault', undefined, undefined, attempt.reason);
         return;
@@ -2633,7 +2606,6 @@ export class PhonePadelScreenApp {
 
     // Two-bounce enforcement on lessons that require waiting for the bounce
     if (lesson.validation.mustBounceFirst && !this.tutorialFeedBounced) {
-      this.audio.playFault();
       this.courtScene.triggerSwingAnim(1, swing.side, 'drive');
       this.setTutorialFeedback('Let it bounce first! (Two-bounce rule)', 'warn');
       this.sendFeedback(1, 'fault', undefined, 'EARLY', 'Let it bounce first!');
@@ -2643,7 +2615,6 @@ export class PhonePadelScreenApp {
     // Real timing window check — NO free hits when the ball is miles away!
     const timingInfo = this.measureTimingToAvatar(this.p1Pos, 1, rttMs);
     if (!timingInfo.valid) {
-      this.audio.playFault();
       this.courtScene.triggerSwingAnim(1, swing.side, 'drive');
       const stillApproaching = this.ball.pos.z < this.p1Pos.z;
       const msg = stillApproaching
@@ -2709,7 +2680,6 @@ export class PhonePadelScreenApp {
     const v = lesson.validation;
 
     if (ev.type === 'net_hit' && !ev.crossed) {
-      this.audio.playFault();
       this.setTutorialFeedback(`Hit the net (${pending.shotType.toUpperCase()} ${pwrPct}%) — add a little upward lift!`, 'err');
       this.sendFeedback(1, 'fault', pending.shotType, pending.timingLabel, 'Hit the net');
       this.tutorialDemoTimerMs = Math.min(this.tutorialDemoTimerMs, 1100);
@@ -2717,7 +2687,6 @@ export class PhonePadelScreenApp {
     }
 
     if (ev.pos.z > 0) {
-      this.audio.playFault();
       this.setTutorialFeedback(`Landed on your own side (${pwrPct}%) — swing firmer forward!`, 'err');
       this.sendFeedback(1, 'fault', pending.shotType, pending.timingLabel, 'Stayed short');
       this.tutorialDemoTimerMs = Math.min(this.tutorialDemoTimerMs, 1100);
@@ -2727,14 +2696,12 @@ export class PhonePadelScreenApp {
     if (lesson.demoIsServe) {
       const check = checkServeLanding(1, 'right', ev.pos);
       if (!check.ok) {
-        this.audio.playFault();
         this.setTutorialFeedback(`${check.reason} (${pwrPct}%)`, 'err');
         this.sendFeedback(1, 'fault', 'serve', pending.timingLabel, check.reason);
         this.tutorialDemoTimerMs = Math.min(this.tutorialDemoTimerMs, 1200);
         return;
       }
     } else if (!isInBounds(ev.pos.x, ev.pos.z)) {
-      this.audio.playFault();
       const why = Math.abs(ev.pos.z) > GAME_CONFIG.court.halfLength ? 'long' : 'wide';
       this.setTutorialFeedback(`Out of bounds (${why}, ${pwrPct}%) — ease off power or aim center!`, 'err');
       this.sendFeedback(1, 'fault', pending.shotType, pending.timingLabel, `Out ${why}`);
@@ -2743,7 +2710,6 @@ export class PhonePadelScreenApp {
     }
 
     if (v.requireInKitchen && Math.abs(ev.pos.z) > GAME_CONFIG.court.kitchenDepth + 0.18) {
-      this.audio.playFault();
       this.setTutorialFeedback(
         `Too deep (${Math.abs(ev.pos.z).toFixed(1)} m, ${pwrPct}%) — keep it softer inside the kitchen (< 2.1 m)!`,
         'warn',
@@ -2754,7 +2720,6 @@ export class PhonePadelScreenApp {
     }
 
     if (pending.power < v.minPower) {
-      this.audio.playFault();
       this.setTutorialFeedback(
         `Too soft (${pwrPct}%) — swing stronger for ${lesson.powerLabel}!`,
         'warn',
@@ -2765,7 +2730,6 @@ export class PhonePadelScreenApp {
     }
 
     if (pending.power > v.maxPower) {
-      this.audio.playFault();
       this.setTutorialFeedback(
         `Too hard (${pwrPct}%) — use gentler touch for ${lesson.powerLabel}!`,
         'warn',
@@ -2776,7 +2740,6 @@ export class PhonePadelScreenApp {
     }
 
     if (!v.acceptedShots.includes(pending.shotType)) {
-      this.audio.playFault();
       this.setTutorialFeedback(
         `Got ${pending.shotType.toUpperCase()} (${pwrPct}%) — try ${lesson.angleLabel} (or pill/key ${lesson.keyHint})!`,
         'warn',
@@ -2902,7 +2865,6 @@ export class PhonePadelScreenApp {
       p2SuperArmed: this.p2SuperArmed,
       pausedByDisconnect: this.pausedByDisconnect,
       banner,
-      callout: this.lastCalloutText || undefined,
       stats: this.buildOnlineStats(),
     };
     this.peerLink.send(msg);
@@ -3086,13 +3048,7 @@ export class PhonePadelScreenApp {
               this.requestNextGame(2);
               break;
             case 'quit':
-              this.guestReady=this.p1Ready=false;
-              this.phase = 'lobby';
-              this.ball.active = false;
-              this.sendHostBallEvent('clear');
-              this.sendHostState();
-              this.overlayDirty = true;
-              this.hudStateDirty = true;
+              this.handleMenuAction(1, 'quit');
               break;
           }
           break;
@@ -3151,9 +3107,6 @@ export class PhonePadelScreenApp {
         this.pausedByDisconnect = msg.pausedByDisconnect;
         this.guestBanner = msg.banner ?? '';
         this.guestHostStats = msg.stats ?? null;
-        if (msg.callout && msg.callout !== this.lastCalloutText) {
-          this.triggerCallout(msg.callout, msg.awaitingServe || Boolean(msg.winner));
-        }
         this.courtScene.setMode('match');
         this.courtScene.setViewPlayer(2);
         this.courtScene.setGear(msg.gear??defaultGear,1);
@@ -3297,16 +3250,15 @@ export class PhonePadelScreenApp {
       }
       if(msg.eventKind==='hit' && msg.timing==='PERFECT') {
         this.courtScene.sweetSpot(msg.pos);
-        this.audio.playSweetSpot();
       }
+      const speed = Math.hypot(msg.vel.x, msg.vel.y, msg.vel.z);
+      this.audio.playPaddleHit(msg.superShot ? 1 : speed/20, shot, msg.hitter===1, msg.timing==='PERFECT');
       if (msg.superShot) {
         const hitterChar = msg.hitter === 1 ? this.cpuCharacter : this.playerCharacter;
         this.courtScene.setCustomTrailColor(this.getCharProfile(hitterChar).accentColor,msg.hitter);
-        this.audio.playSuperShot();
         this.courtScene.spawnBurst(msg.pos, '#ffffff', 24, 5.8);
         this.courtScene.triggerShake(0.28);
       } else {
-        this.audio.playPaddleHit(0.7, shot);
         this.courtScene.spawnBurst(msg.pos, SHOT_COLORS[shot], shot === 'smash' ? 20 : 11, shot === 'smash' ? 5.2 : 3.2);
       }
       if (msg.popupText) {
@@ -3341,7 +3293,6 @@ export class PhonePadelScreenApp {
       this.faultBannerTimerMs = GAME_CONFIG.visuals.faultBannerDurationMs;
       this.courtScene.triggerCrowdCheer(0.85);
       if (p2Desc.tone === 'fault') {
-        this.audio.playFault();
         setTimeout(() => {
           if (this.phase === 'match' || this.phase === 'result') {
             if(msg.scored) this.audio.playPoint(false);
@@ -3398,8 +3349,14 @@ export class PhonePadelScreenApp {
     if(this.phase!=='match' && this.phase!=='wall_rally' && (!this.doubles || this.doubles.showMenu))
       msg.setup={code:isGuest?this.onlineHostCode:this.roomCode,best:this.bestOf,
         status:this.guestJoinError || (isGuest&&!this.guestHostConnected?'Waiting for host':this.guestBanner),graphics:this.courtScene.graphicsMode,sound:!this.audio.isMuted(),
-        voice:this.audio.commentaryLabel,busy:!!this.guestConnected};
+        voice:'Off',busy:!!this.guestConnected};
     this.doubles?.phoneState(msg);
+    if (this.exitButton && this.exitPhase !== msg.phase) {
+      this.exitPhase = msg.phase;
+      syncExit(msg.phase);
+      this.exitButton.hidden = msg.phase==='lobby' || msg.phase==='setup';
+      this.exitButton.textContent = msg.phase==='result' ? 'Lobby' : 'Exit';
+    }
     if(msg.setup && account && msg.character)msg.setup.mastery=account.mastery?.[msg.character]??0;
     let needsWs = false;
     for (const p of this.players) {
@@ -3479,14 +3436,6 @@ export class PhonePadelScreenApp {
     } else if (this.phase === 'match' || this.phase === 'wall_rally') {
       this.updateSimulation(frameDt);
       this.sendHostSnapIfDue(nowMs);
-    }
-
-    if (this.lastCalloutTimerMs > 0) {
-      this.lastCalloutTimerMs -= baseDt * 1000;
-      if (this.lastCalloutTimerMs <= 0) {
-        this.lastCalloutText = '';
-        this.hudStateDirty = true;
-      }
     }
 
     // Transient banner timers
@@ -3742,7 +3691,6 @@ export class PhonePadelScreenApp {
               return;
             }
           } else {
-            this.commentary.glass();
             this.showShotPopup('OFF THE GLASS!', 'perfect');
             if (this.mode === 'online_1v1') {
               this.sendHostBallEvent('glass', { glassWall: ev.wall });
@@ -4072,10 +4020,9 @@ export class PhonePadelScreenApp {
     recordServe(this.rules);
     this.stamina?.[2].contact(decision.swing.power);
     this.analysis?.hit(2,'serve',false,Math.round(Math.hypot(this.ball.vel.x,this.ball.vel.y,this.ball.vel.z)*3.6));
-    this.commentary.shot(performance.now(), '', 'serve');
     this.courtScene.setShotColor('serve',2);
     this.courtScene.triggerSwingAnim(2, decision.swing.side, 'serve', this.ball.pos);
-    this.audio.playPaddleHit(decision.swing.power, 'serve');
+    this.audio.playPaddleHit(decision.swing.power, 'serve', true);
     this.courtScene.spawnBurst(startPos, '#38e29d', 8, 2.6);
     this.broadcastState();
     this.hudStateDirty = true;
@@ -4143,16 +4090,14 @@ export class PhonePadelScreenApp {
       recordLegalHit(this.rules, 2);
       this.stamina?.[2].contact(decision.swing.power,planned.shotType,planned.timingLabel==='PERFECT');
       if(planned.timingLabel==='PERFECT' && this.stamina) {
-        this.audio.playSweetSpot();
         this.courtScene.sweetSpot(this.ball.pos);
       }
       const speedKmh = Math.round(Math.hypot(this.ball.vel.x, this.ball.vel.y, this.ball.vel.z) * 3.6);
       this.analysis?.hit(2,planned.shotType,planned.timingLabel==='PERFECT',speedKmh);
       this.matchStats.fastestShotKmh = Math.max(this.matchStats.fastestShotKmh, speedKmh);
-      this.triggerCallout(this.commentary.shot(performance.now(), cpuProfile.name, planned.shotType, speedKmh));
       this.courtScene.setShotColor(planned.shotType,2);
       this.courtScene.triggerSwingAnim(2, decision.swing.side, planned.shotType, this.ball.pos);
-      this.audio.playPaddleHit(decision.swing.power, planned.shotType);
+      this.audio.playPaddleHit(decision.swing.power, planned.shotType, true, planned.timingLabel==='PERFECT');
       this.courtScene.spawnBurst(this.ball.pos, SHOT_COLORS[planned.shotType], 10, 3.2);
       this.showShotPopup(`AI · ${planned.shotType.toUpperCase()}`, 'early');
       this.broadcastState();
@@ -4292,7 +4237,6 @@ export class PhonePadelScreenApp {
   }
 
   private renderHud(): void {
-    if(this.phase!=='match')this.audio.setClutch(false);
     if (this.phase === 'lobby' || this.phase === 'setup' || this.phase === 'tutorial') {
       this.hudRoot.innerHTML = '';
       return;
@@ -4353,7 +4297,6 @@ export class PhonePadelScreenApp {
 
     const rally = rallyStatus(this.rules,curServer,this.targetScore,this.rules.rallyCount,!!this.rules.winner);
     const clutch=this.phase==='match' && !isWall && rally.matchPoint;
-    this.audio.setClutch(clutch);
     const serveLabel = (curServer === 1 ? this.rules.p1+'–'+this.rules.p2 : this.rules.p2+'–'+this.rules.p1)+' · '+curServeSide;
     const scoreBoxHtml = isWall
       ? `
@@ -4427,16 +4370,12 @@ export class PhonePadelScreenApp {
         ${this.serveWarningText ? `<div class="shot-popup early">${this.serveWarningText}</div>` : ''}
         ${this.shotPopupText ? `<div class="shot-popup ${this.shotPopupClass}">${this.shotPopupText}</div>` : ''}
         ${showServePrompt ? `<div class="serve-prompt">${this.players.some(p=>p.connected)?'Swing up':'Space to serve'} · Diagonal ${curServeSide}${this.ruleset === 'classic' ? ' · '+Math.ceil(this.serveSeconds)+'s' : ''}</div>` : ''}
-        ${this.lastCalloutText && this.audio.captionsEnabled
-          ? '<div class="callout-pill"></div>'
-          : showServePrompt && !this.players.some(p => p.connected)
+        ${showServePrompt && !this.players.some(p => p.connected)
             ? '<div class="keys-hint">Space to swing · R power drive · A/D aim</div>' : ''}
 
       </div>
     `;
 
-    const caption = this.hudRoot.querySelector('.callout-pill');
-    if (caption) caption.textContent = this.lastCalloutText;
 
   }
 

@@ -331,7 +331,7 @@ export class DoublesClient {
     this.viewKey=view;
     if(live) {
       const rally=rallyStatus(f.rules,f.rules.server,l.target??11,f.rules.rallyCount,!!f.rules.winner);
-      this.audio.setClutch(rally.matchPoint);
+
       closeRulebook();
       this.root.innerHTML=`<div class="duo-hud"><b>${score}</b><div>${king?(l.me%2?'Spectator':l.seats[l.me]!.name):seatLabel(l.me)+' · You'} &nbsp; / &nbsp; To ${l.target} &nbsp; / &nbsp; ${prompt}</div>
           ${objective?'<small class="objective">'+objective+'</small>':''}
@@ -344,7 +344,7 @@ export class DoublesClient {
       this.energyDisplay.update(f.energy ?? []);
       return;
     }
-    this.audio.setClutch(false);
+
     const pairing=this.paired?'Choose your next action on your phone.':
       `<div class="duo-pair"><img width="150" src="${this.qr}" alt="Pair phone">Scan to connect · ${this.phone}</div>`;
     const seats=l?.seats.map((s,i)=>`<div class="duo-seat ${i===l.me?'mine':''}">
@@ -383,8 +383,9 @@ export class DoublesClient {
         const hit=c.event, slot=this.rig(hit.seat);
         this.scene.triggerSwingAnim(slot,hit.side,hit.shot,hit.pos);
         this.scene.setShotColor(hit.shot,slot);
-        this.audio.playPaddleHit(.72,hit.shot);
-        if(hit.sweet) {this.scene.sweetSpot(hit.pos);this.audio.playSweetSpot();}
+        const power = hit.shot==='dink' ? .3 : hit.shot==='drop' ? .5 : hit.shot==='drive' ? .85 : .68;
+        this.audio.playPaddleHit(power,hit.shot,team(hit.seat)!==team(l.me),!!hit.sweet);
+        if(hit.sweet) {this.scene.sweetSpot(hit.pos);}
       } else {
         this.scene.spawnBounceRipple(c.pos,isInBounds(c.pos.x,c.pos.z)?'#ffe938':'#ff4f64');
         this.audio.playBounce(9);

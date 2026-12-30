@@ -1,6 +1,5 @@
 import { Stamina } from '../src/shared/stamina';
 import { VolleyMomentum } from '../src/shared/rules';
-import { MatchCommentary } from '../src/screen/commentary';
 import { describe, expect, it, vi } from 'vitest';
 import { PhonePadelScreenApp } from '../src/screen/main';
 import { ControllerRtcLink } from '../src/shared/rtcPeer';
@@ -15,7 +14,7 @@ const swing = {
 function game(slot = 1) {
   const z = slot === 1 ? 5 : -5;
   return Object.assign(Object.create(PhonePadelScreenApp.prototype), {
-    momentum:new VolleyMomentum(), commentary: new MatchCommentary(), phase: 'match', mode: 'online_1v1', difficulty: 'medium',
+    momentum:new VolleyMomentum(), phase: 'match', mode: 'online_1v1', difficulty: 'medium',
     rallyId: 1, ballFlightId: 1, rallyHistory: [],
     seenSwingIds: new Set(), seenSwingOrder: [],
     rules: { lastHitter: 3 - slot, shotCountInRally: 1, bouncedInOpponentHalf: false, rallyCount: 1 },
@@ -25,11 +24,23 @@ function game(slot = 1) {
     matchStats: { shotCounts: {}, fastestShotKmh: 0, p1Hits: 0, p1PerfectHits: 0 },
     p2Hits: 0, p2PerfectHits: 0, triggerHitJuice: vi.fn(),
     courtScene: { triggerSwingAnim: vi.fn(), setShotColor: vi.fn(), sweetSpot:vi.fn() },
-    audio:{playSweetSpot:vi.fn()},
+    audio:{playPaddleHit:vi.fn()},
     sendPlayerFeedback: vi.fn(), sendHostBallEvent: vi.fn(), sendHostState: vi.fn(),
     broadcastState: vi.fn(), showShotPopup: vi.fn(),
   });
 }
+
+it('signals deliberate exit before closing the guest connection',()=>{
+  const guest=game(2);
+  guest.isOnlineGuest=true;
+  guest.peerTransport={status:'connected',send:vi.fn()};
+  guest.leaveOnlineMatch=vi.fn();
+  guest.handleMenuAction(1,'quit');
+  expect(guest.peerTransport.send).toHaveBeenCalledWith({
+    type:'peer_relay',payload:{type:'guest_action',action:'quit'},
+  });
+  expect(guest.peerTransport.send).toHaveBeenCalledBefore(guest.leaveOnlineMatch);
+});
 
 describe('phone inputs', () => {
   it.each([1,2])('keeps diagonal and exhausted swings inside paddle reach for P%i',slot=>{
@@ -313,6 +324,7 @@ it.each([1,2])('awards a sweet spot once for a legal perfect return by P%i',slot
   expect(contact).toHaveBeenCalledWith(swing.power,expect.any(String),true);
   expect(contact).toHaveBeenCalledOnce();
   expect(a.courtScene.sweetSpot).toHaveBeenCalledOnce();
-  expect(a.audio.playSweetSpot).toHaveBeenCalledOnce();
+  expect(a.audio.playPaddleHit).toHaveBeenCalledOnce();
+  expect(a.audio.playPaddleHit).toHaveBeenCalledWith(swing.power,expect.any(String),slot===2,true);
   expect(a.sendHostBallEvent).toHaveBeenCalledWith('hit',expect.objectContaining({timing:'PERFECT'}));
 });

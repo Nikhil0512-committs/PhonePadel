@@ -2,3 +2,14 @@
 .rally-track:after {content:'';position:absolute;left:50%;width:2px;inset-block:0;background:#0b2232}
 .rally-track span {display:block;border-radius:inherit;background:var(--accent,#58f5ce);height:100%}
 .rally-track.hot span {background:linear-gradient(90deg,#ffe36a,#ff764a)}
+
+.screen-exit,.exit-dialog button{font:700 15px system-ui;cursor:pointer;color:white;background:#112a3d;border:1px solid #ffffff52;border-radius:14px;min-height:44px;padding:0 20px}
+.screen-exit{position:fixed;bottom:16px;right:16px;z-index:100;box-shadow:0 4px 16px #0003}
+.screen-exit:hover,.exit-dialog button:hover{filter:brightness(1.3)}
+.exit-dialog{box-sizing:border-box;width:min(360px,92vw);margin:auto;padding:24px;border-radius:22px;background:#0b2030;color:white;border:1px solid #ffffff33;font:16px/1.45 system-ui}
+.exit-dialog::backdrop{background:#020b17b8}
+.exit-dialog h2{margin:0;font-size:23px}
+.exit-dialog p{margin:8px 0 22px;color:#c4dae6}
+.exit-dialog form{display:flex;gap:12px}
+.exit-dialog button{flex:1;padding:0 6px}
+.exit-dialog button[value=leave]{background:#ff9c9f;color:#310c13}

@@ -918,3 +918,7 @@ body:has(.menu-view){background:linear-gradient(160deg,#102735,#08161f 52%);font
 .mastery-progress{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:13px;color:#a9ffe4;margin:10px 0}
 .mastery-progress progress,.mastery-progress small{grid-column:1/-1;width:100%;accent-color:#53ebbf}
 .victory-action .btn{width:100%;background:#ffda83;color:#152432;margin:8px 0;font-weight:850}
+
+.playing .paddle-tools .btn-row{flex:3.3;display:grid;grid-template-columns:1fr .8fr 1.47fr}
+.playing .paddle-tools .btn{min-width:0;min-height:44px}
+.playing #quit-btn{background:#432735;color:#ffbec4;border:1px solid #914656}
