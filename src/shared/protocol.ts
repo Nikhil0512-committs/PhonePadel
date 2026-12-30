@@ -536,7 +536,7 @@ const MENU_ACTIONS = new Set<MenuActionType>([
 
 const CHARACTER_IDS = new Set<CharacterId>(Object.keys(unlockXP) as CharacterId[]);
 const COURT_RULESETS = new Set<CourtRuleset>(['classic', 'padel_walls']);
-const COURT_THEMES = new Set<CourtTheme>(['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline']);
+const COURT_THEMES = new Set<CourtTheme>(['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline','tokyo','royal','volcano']);
 const MOVEMENT_MODES = new Set<MovementMode>(['auto', 'assisted']);
 
 const TUTORIAL_KINDS = new Set<TutorialMotionKind>([

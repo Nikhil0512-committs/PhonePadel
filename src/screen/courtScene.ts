@@ -527,7 +527,7 @@ export class CourtScene {
     this.onArenaStatus = fn;
   }
 
-  private getOrCreateProceduralArena(theme: 'sakura' | 'fjord' | 'orbit'): ArenaHandle {
+  private getOrCreateProceduralArena(theme: Parameters<typeof buildDestination>[0]): ArenaHandle {
     const cached = this.arenaCache.get(theme);
     if (cached) return cached;
     const created = buildDestination(theme);

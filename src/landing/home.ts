@@ -4,7 +4,7 @@ import { GAME_CONFIG } from '../shared/config.js';
 import { unlockXP, reward } from '../shared/progression.js';
 import { capacity, passives } from '../shared/stamina.js';
 
-const courts = ['sakura','fjord','orbit'] as const;
+const courts = ['tokyo','royal','volcano'] as const;
 const roster = [...GAME_CONFIG.characters].sort((a,b)=>unlockXP[a.id]-unlockXP[b.id]);
 const modes = [
   ['Solo','Vs AI','Choose Easy, Medium or Hard. Practise a return in Wall Rally, then play for points against an AI rival.'],
@@ -31,9 +31,9 @@ app.innerHTML = `
       <small>No app download · Phone required to start</small>
     </div>
     <figure>
-      <div class="court"><img class="view" crossorigin="anonymous" src="${imageUrl(`/courts/sakura-view.jpg`)}" alt="Sakura Shrine pickleball court in PhonePadel" fetchpriority="high" width="1920" height="1320">
+      <div class="court"><img class="view" crossorigin="anonymous" src="${imageUrl(`/courts/tokyo.webp`)}" alt="Neon Tokyo pickleball court in PhonePadel" fetchpriority="high" width="1920" height="1320">
       <span class="in-game">In-game view</span></div>
-      <figcaption><div aria-live="polite"><small>Featured court <span id="number">01 / 03</span></small><strong id="court-name">Sakura Shrine</strong></div>
+      <figcaption><div aria-live="polite"><small>Featured court <span id="number">01 / 03</span></small><strong id="court-name">Neon Tokyo</strong></div>
         <button aria-label="Previous court" data-step="-1">←</button><button aria-label="Next court" data-step="1">→</button>
       </figcaption>
     </figure>
@@ -52,13 +52,13 @@ app.innerHTML = `
   </div>
   <section class="wrap block split" id="modes">
     <div><div class="kicker">Game modes</div><h2>Who's playing?</h2>
-    <p>Train solo or bring up to three friends. Pick from six courts, from Sakura Shrine to Saturn Ring.</p>
-    <div class="tiles">${(['sakura','fjord','orbit','coastline','skyline','baseline'] as const).map(key=>`<div><img loading="lazy" alt="" crossorigin="anonymous" src="${imageUrl(`/courts/${key}.webp`)}">${GAME_CONFIG.themes[key].label}</div>`).join('')}</div></div>
+    <p>Train solo or bring up to three friends. Explore nine courts, from Neon Tokyo to Volcanic Island.</p>
+    <div class="tiles">${(['tokyo','royal','volcano','sakura','fjord','orbit','coastline','skyline','baseline'] as const).map(key=>`<div><img loading="lazy" alt="" crossorigin="anonymous" src="${imageUrl(`/courts/${key}.webp`)}">${GAME_CONFIG.themes[key].label}</div>`).join('')}</div></div>
     <div class="modes">${modes.map(([count,title,copy])=>`<article><small>${count}</small><h3>${title}</h3><p>${copy}</p></article>`).join('')}</div>
   </section>
   <section class="wrap block" id="players">
     <div class="kicker">Player roster</div><h2>Find your play style.</h2>
-    <p>Start with Jake or Maya. Earn XP to unlock seven more players. Select a portrait to compare abilities.</p>
+    <p>Start with Jake or Maya. Earn XP to unlock ten more players, including three Legends. Select a portrait to compare abilities.</p>
     <div class="roster">${roster.map((c,i)=>`<button data-index="${i}" aria-pressed="${!i}"><img loading="lazy" crossorigin="anonymous" src="${imageUrl(`/portraits/${c.id}.webp`)}" alt="">${c.name}</button>`).join('')}</div>
     <div class="bio" aria-live="polite"></div>
   </section>
@@ -84,7 +84,7 @@ app.querySelectorAll<HTMLButtonElement>('[data-step]').forEach(button=>{
     const key=courts[courtIndex]!;
     const name=GAME_CONFIG.themes[key].label;
     const view=app.querySelector<HTMLImageElement>('.view')!;
-    view.crossOrigin='anonymous'; view.src=imageUrl(`/courts/${key}-view.jpg`);
+    view.crossOrigin='anonymous'; view.src=imageUrl(`/courts/${key}.webp`);
     view.alt=name+' pickleball court in PhonePadel';
     app.querySelector('#court-name')!.textContent=name;
     app.querySelector('#number')!.textContent=`0${courtIndex+1} / 03`;

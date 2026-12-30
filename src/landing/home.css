@@ -55,7 +55,7 @@ aside{margin-top:32px;padding:18px 24px;background:#e2e9d9;border-radius:14px;li
 .modes small{float:right;line-height:2}
 .modes p,.steps p,details p{font-size:17px}
 #players{border-top:1px solid #ffffff30}
-.roster{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;margin-block:30px 16px}
+.roster{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-block:30px 16px}
 .roster button{padding:0 0 12px;border-radius:16px;background:#143740;overflow:hidden;font-weight:700;min-width:0}
 .roster img{display:block;width:100%;margin-bottom:8px}
 .roster button[aria-pressed=true],.roster button:hover{background:var(--lime);color:var(--ink)}
@@ -73,7 +73,7 @@ details p{padding-bottom:22px}
  .pitch p{width:100%}
  .steps{grid-template-columns:1fr;gap:26px}
  .tiles{grid-template-columns:repeat(3,1fr)}
- .roster{grid-template-columns:repeat(5,1fr)}
+ .roster{grid-template-columns:repeat(4,1fr)}
  .bio{display:grid;grid-template-columns:1fr 1fr}
 }
 @media(max-width:590px){

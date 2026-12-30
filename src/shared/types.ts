@@ -12,7 +12,7 @@ export type GameMode = 'match' | 'wall_rally' | 'online_1v1';
 
 export type CourtRuleset = 'classic' | 'padel_walls';
 
-export type CourtTheme = 'sakura' | 'fjord' | 'orbit' | 'coastline' | 'skyline' | 'baseline';
+export type CourtTheme = 'sakura' | 'fjord' | 'orbit' | 'coastline' | 'skyline' | 'baseline' | 'tokyo' | 'royal' | 'volcano';
 
 export type MovementMode = 'auto' | 'assisted';
 
@@ -46,7 +46,7 @@ export type FeedbackKind = 'hit' | 'miss' | 'fault' | 'point';
 
 export type TimingLabel = 'EARLY' | 'PERFECT' | 'LATE' | 'MISS';
 
-export type CharacterId = 'jake' | 'marcus' | 'maya' | 'ryan' | 'kai' | 'mira' | 'rowan' | 'nia' | 'axel';
+export type CharacterId = 'jake' | 'marcus' | 'maya' | 'ryan' | 'kai' | 'mira' | 'rowan' | 'nia' | 'axel' | 'zane' | 'aria' | 'rex';
 
 export type MenuActionType =
   | 'remote'

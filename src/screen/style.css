@@ -1425,7 +1425,9 @@ body,
 .lobby-grid .lock-level {font-size:10px;color:#bbd0db}
 .lobby-grid .char-chip .name {font-size:12px;color:white}
 .setup-panel .mode-tab.active {background:var(--accent);color:var(--ink)}
-.serve-side-pill.rally-hot {background:linear-gradient(110deg,#fff084,#ff974a);color:#301908}
+/* Flat fills keep the hot-rally HUD cheap to paint over the WebGL canvas. */
+.hud-layer .serve-side-pill.rally-hot {background:#ffb450;color:#301908}
+.hud-layer .rally-track.hot span,.duo-hud .rally-track.hot span{background:#ffab47}
 @media (max-width:820px) {
  .player-portrait {height:52px}
 }
@@ -1445,7 +1447,7 @@ body,
 .hud-actions {flex-wrap:wrap;justify-content:flex-end}
 .hud-layer .scoreboard {flex-shrink:0;background:#081e2ce8;backdrop-filter:none}
 .hud-layer .chip-btn,.hud-layer .super-meter {background-color:#081e2ce8;backdrop-filter:none}
-.hud-layer .shot-popup {position:absolute;bottom:14px;left:12px;max-width:min(36vw,290px);border-radius:10px}
+.hud-layer .shot-popup {text-shadow:none;border:none;transition:none;position:absolute;bottom:14px;left:12px;max-width:min(36vw,290px);border-radius:10px}
 @media(min-width:900px) {
   .hud-layer .center-banner-wrap:has(.shot-popup) .callout-pill {max-width:40vw}
 }
@@ -1556,7 +1558,7 @@ body,
 .energy-bar small {font-size:inherit;color:#e5f2ff;text-align:left;letter-spacing:0;white-space:nowrap}
 .energy-bar i {grid-column:1/-1;grid-row:2;min-width:14px;height:5px;border-radius:5px;background:#ffffff2b}
 .energy-bar i::before {content:'';display:block;height:100%;background:var(--fuel);border-radius:5px;
-  transform-origin:left;transform:scaleX(var(--remaining));transition:transform .14s linear}
+  width:calc(100% * var(--remaining))}
 .energy-bar b {grid-row:1;grid-column:2;text-align:right;letter-spacing:0}
 .score-box .energy-bar {min-width:69px;max-width:104px}
 .duo-energy {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;letter-spacing:0}
@@ -1628,7 +1630,7 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 .score-face{display:none}
 @media(min-width:1000px){
  .score-box:has(.score-face){position:relative;padding-left:82px;padding-right:15px;min-width:182px}
- .score-box .score-face{display:block;position:absolute;left:6px;top:50%;transform:translateY(-50%);width:72px;border-radius:12px;background:#ffffff12}
+ .score-box .score-face{display:block;position:absolute;left:6px;top:50%;transform:translateY(-50%);width:72px;border-radius:0;background:#ffffff12}
  .score-box:has(.score-face) .energy-bar{font-size:12px}
  .score-box:has(.score-face) .energy-bar i{height:7px}
  .score-meta .rally-pill{font-size:16px}

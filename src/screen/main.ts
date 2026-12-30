@@ -370,6 +370,7 @@ export class PhonePadelScreenApp {
     }
     const savedTheme = localStorage.getItem('phonepadel.theme');
     if (
+      savedTheme === 'tokyo' || savedTheme === 'royal' || savedTheme === 'volcano' ||
       savedTheme === 'sakura' ||
       savedTheme === 'fjord' ||
       savedTheme === 'orbit' ||
@@ -1958,6 +1959,7 @@ export class PhonePadelScreenApp {
       isVolley,
       aimOverrideX,
       characterStats: profile,
+      comebackSmash:profile.id==='rex' && (slot===1?this.rules.p1<this.rules.p2:this.rules.p2<this.rules.p1),
       superShot: useSuper,
       isCpu: false,
       glassWalls: this.ruleset === 'padel_walls',
@@ -3884,7 +3886,8 @@ export class PhonePadelScreenApp {
     const feet=this.footwork??=[new Footwork(),new Footwork()];
     const moveTo = (pos:Vec3,targetX:number,targetZ:number,speed:number) => {
       const stride=feet[pos===this.p1Pos?0:1];
-      const result=stride.move(pos,clampX(targetX),targetZ,speed,dt);
+      const result=stride.move(pos,clampX(targetX),targetZ,speed,dt,
+        (pos===this.p1Pos?this.playerCharacter:this.cpuCharacter)==='zane');
       pos.x=clampX(pos.x);
       return result;
     };
@@ -4127,6 +4130,7 @@ export class PhonePadelScreenApp {
         isVolley,
         aimOverrideX: decision.aimOverrideX,
         characterStats: cpuProfile,
+        comebackSmash:cpuProfile.id==='rex' && this.rules.p2<this.rules.p1,
         isCpu: true,
         disableAimAssist: Boolean(decision.forceError),
         glassWalls: this.ruleset === 'padel_walls',

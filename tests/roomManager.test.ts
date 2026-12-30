@@ -149,7 +149,7 @@ describe('RoomManager & protocol validation', () => {
     expect(
       validateIncomingMessage({ type: 'menu_action', action: 'set_ruleset', ruleset: 'padel_walls' }).ok,
     ).toBe(true);
-    for (const th of ['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline'] as const) {
+    for (const th of ['sakura', 'fjord', 'orbit', 'coastline', 'skyline', 'baseline','tokyo','royal','volcano'] as const) {
       expect(
         validateIncomingMessage({ type: 'menu_action', action: 'set_theme', theme: th }).ok,
       ).toBe(true);

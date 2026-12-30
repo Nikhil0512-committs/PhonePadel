@@ -2,7 +2,7 @@ import type { CharacterId, ShotType } from './types.js';
 
 // Capacity is measured in effort points. The HUD reports the fraction left.
 export const capacity: Record<CharacterId,number> = {
-  jake:100, maya:105, ryan:113, marcus:121, kai:129, mira:137, rowan:145, nia:153, axel:162,
+  jake:100, maya:105, ryan:113, marcus:121, kai:129, mira:137, rowan:145, nia:153, axel:162, zane:170, aria:178, rex:184,
 };
 
 export const passives:Record<CharacterId,string>={
@@ -14,10 +14,14 @@ export const passives:Record<CharacterId,string>={
   mira:'Second wind · Recover 20% more between rallies',
   rowan:'Iron will · Lose less speed while energy lasts',
   nia:'Soft hands · Dinks and drops cost 30% less energy',
+  zane:'Quick pivot · Brake faster on direction changes',
+  aria:'Rhythm · Consecutive sweet spots restore energy',
+  rex:'Rally back · Stronger smashes when trailing',
   axel:'Last stand · Hits cost 20% less below 40% energy',
 };
 export class Stamina {
   private remaining: number;
+  private sweetChain=false;
   private effort=0;
   private restBudget=0;
   private leaderScore=0;
@@ -63,6 +67,7 @@ export class Stamina {
   endRally(leaderScore:number) {
     // Recover part of the burst only. Idle spectators pay nothing.
     this.restBudget=this.pointCost*.18*(this.character==='mira'?1.2:1)*this.effort/(this.effort+6);
+    this.sweetChain=false;
     this.effort=0;
     if(leaderScore>this.leaderScore){
       this.leaderScore=leaderScore;
@@ -78,6 +83,10 @@ export class Stamina {
       : this.character==='nia' && (shot==='drop'||shot==='dink') ? .30 : 0;
     const saving=sweet ? (this.character==='ryan'?1.25:.75) : 0;
     this.spend(Math.max(.1,(1.1+2.2*power*power)*(1-discount)-saving));
+    if(this.character==='aria'){
+      if(sweet && this.sweetChain)this.remaining=Math.min(this.max,this.remaining+this.pointCost*.045);
+      this.sweetChain=sweet;
+    }
   }
 
   rally(seconds:number,metres:number) {

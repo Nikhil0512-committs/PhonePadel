@@ -2,7 +2,7 @@ import * as T from 'three';
 import { GAME_CONFIG } from '../shared/config.js';
 import { buildArenaCourt, createArenaKit, makeCrowd, makeStand, rndGen, type ArenaHandle, type ArenaKit, type SeatInfo } from './arenaKit.js';
 
-type Destination = 'sakura'|'fjord'|'orbit';
+type Destination = 'sakura'|'fjord'|'orbit'|keyof typeof festive;
 const tau = Math.PI*2;
 const shapes = {
   box:new T.BoxGeometry(), rock:new T.DodecahedronGeometry(.5),
@@ -39,16 +39,186 @@ class Scenery {
   }
 }
 
+const festive={
+  tokyo:{accent:'#29faff',deck:'#142342',sky:['#07092a','#361564','#9f358c','#eb62ac','#463580']},
+  royal:{accent:'#ffd577',deck:'#966253',sky:['#324283','#6784ba','#ffbd91','#ffdea3','#ffeac1']},
+  volcano:{accent:'#ff8345',deck:'#492535',sky:['#1a0b37','#44214b','#c53d43','#ff854b','#ffcd70']},
+} as const;
+
+function tokyo(s:Scenery,end:T.Group,k:ArenaKit,rnd:()=>number){
+  // Bake the windows and neon marquees into one city panorama.
+  const city=k.tex(2048,768,(g,w,h)=>{
+    const sky=g.createLinearGradient(0,0,0,h);
+    sky.addColorStop(0,'#27134c00');sky.addColorStop(1,'#753a9b');
+    g.fillStyle=sky;g.fillRect(0,0,w,h);
+    for(let layer=0;layer<3;layer++){
+      for(let x=0;x<w;){
+        const width=30+rnd()*67,y=100+layer*115+rnd()*270;
+        g.fillStyle=['#503871','#312860','#16173c'][layer]!;
+        g.fillRect(x,y,width,h-y);
+        g.fillRect(x+width*.25,y-18,width*.55,20);
+        const neon=['#ff56ac','#50dafa','#9a6bff','#ffcca8'][Math.floor(rnd()*4)]!;
+        g.fillStyle=neon;g.fillRect(x+2,y,width-4,4);
+        for(let i=x+6;i<x+width-5;i+=10)for(let j=y+12;j<h;j+=14){
+          if(rnd()<.38)continue;
+          g.globalAlpha=.28+rnd()*.45;g.fillRect(i,j,5,7);
+        }
+        g.globalAlpha=1;
+        if(layer===2 && rnd()>.38){
+          g.fillStyle=neon;g.fillRect(x+5,y+35,34,130);
+          g.fillStyle='#130f37';g.font='bold 24px sans-serif';
+          const letters=rnd()<.5?'TOKYO':'RALLY';
+          for(let j=0;j<5;j++)g.fillText(letters[j]!,x+11,y+59+j*25);
+        }
+        x+=width+3;
+      }
+    }
+  });
+  const skyline=new T.Mesh(new T.PlaneGeometry(65,24),new T.MeshBasicMaterial({map:city,transparent:true,depthWrite:false,fog:false,toneMapped:false}));
+  skyline.position.set(0,11,-32);end.add(skyline);
+  for(const d of [-1,1]){
+    for(let i=0;i<5;i++){
+      const x=d*(5+i*3.2),z=-19-rnd()*6,h=4+rnd()*9;
+      const neon=i%2?'!#ff4ba5':'!#39edff';
+      s.add('box','#101438',x,h/2,z,2.9,h,3);
+      for(let j=0;j<h;j+=.56)s.add('box',j%2<1?neon:'!#a57dff',x,j,z+1.52,2.56,.065,.05);
+      s.add('box',neon,x-d*1.42,h/2,z+1.53,.07,h,.07);
+    }
+    // Illuminated bridge, its wet reflections broken up by ripples.
+    s.add('box','#111329',d*3.8,2.7,-16.6,.36,6.6,.6);
+    s.add('box','!#41f8ff',d*3.8,2.68,-16.28,.1,6.6,.07);
+    for(let i=0;i<170;i++){
+      const x=d*(.3+rnd()*10);
+      s.add('box',x*d<4.4?'!#2e8cbc':'!#bf3994',x,-.49,-10-rnd()*7,.08+rnd()*.68,.02,.05);
+    }
+  }
+  for(const y of [4.85,5.55]){
+    s.add('box','#361749',0,y,-16.6,10,.35,.74);
+    s.add('box','!#ff389c',0,y,-16.2,10,.1,.06);
+  }
+  for(const d of [-1,1])for(let i=0;i<10;i++){
+    const x=d*(11+i*2.6),height=rnd()*8+4;
+    s.add('box','#19194e',x,height/2,-15,2.45,height,3.4);
+    s.add('box','!#667cff',x,height-.12,-13.25,2.44,.12,.05);
+    for(let j=0;j<height;j+=.68)s.add('box','!#b54da3',x,j,-13.26,1.68,.12,.05);
+  }
+  for(let i=0;i<15;i++)s.add('lantern','!#ff526f',i*.62-4.34,4.42,-16.6,.28,.48,.28);
+  const halo=new T.Mesh(new T.TorusGeometry(1.82,.085,8,64),new T.MeshBasicMaterial({color:'#ff96cf',toneMapped:false}));
+  halo.position.set(0,2.66,-18);end.add(halo);
+}
+
+function royal(s:Scenery,rnd:()=>number){
+  // Paved approach and courses of sunlit stone below the battlements.
+  for(let col=-3;col<=3;col++)for(let row=0;row<8;row++)
+    s.add('box',rnd()<.5?'#bb9072':'#d6ac87',col*.72,-.48,-10.6-row*.97,.7,.09,.95);
+  for(let n=-25;n<=25;n++)for(let row=0;row<6;row++)
+    s.add('box',rnd()<.5?'#c6a386':'#cda98c',n*.83+(row%2)*.42,row*.57+.08,-18,.812,.55,.13);
+  for(const d of [-1,1]) for(const x of [2.15,5.2,10.2]){
+    s.add('cone','!#ff883b',d*x+.14,2.06,-13.85,.23,.73,.23,-.31);
+    for(let j=0;j<12;j++)s.add('box','!#ffaf36',d*x+rnd()*.46-.23,2.4+rnd()*.84,-13.8,.025,.049,.025);
+  }
+  const stone='#c4a285',gold='!#ffc867';
+  s.add('box',stone,0,1.59,-19,45,4.2,2);
+  for(let i=-28;i<=28;i++)s.add('box',stone,i*.79,3.93,-18.9,.48,.58,1.9);
+  for(const d of [-1,1]){
+    for(const x of [3.8,10.5,17]){
+      const h=x===10.5?8.2:5.8;
+      s.add('pole',stone,d*x,h/2-.3,-17,3.4,h+1,3.4);
+      for(const y of [1.1,h-1,h-.7,h+.25])s.add('pole','#876356',d*x,y,-17,3.7,.14,3.7);
+      s.add('cone','#354471',d*x,h+2.15,-17,4.15,4,4.15);
+      s.add('pole',gold,d*x,h+4.53,-17,.07,1.15,.07);
+      s.add('box','#9e1946',d*x+.68,h+4.8,-17,1.38,.6,.06,-.08);
+      for(const sign of [-1,1])s.add('box','#3c2a3f',d*x+sign*.62,h-1.84,-15.42,.24,1.06,.12);
+      s.add('box','#972440',d*x,2.01,-15.26,1.22,2.7,.055);
+      s.add('box',gold,d*x,2.12,-15.21,.58,.58,.05,.785);
+    }
+    for(let i=0;i<5;i++){
+      const x=d*(6+i*.85),h=2.2+rnd()*2;
+      s.add('pole','#6d4432',x,.5,-12,.3,2,.3);
+      s.add('cone','#28504a',x,h*.56,-12,1.46,h,1.46);
+    }
+    for(const x of [2.15,5.2,10.2]){
+      s.add('pole','#593744',x*d,.67,-14,.17,2.4,.17);
+      s.add('pole','#41263a',x*d,1.69,-14,.52,.32,.52);
+      s.add('cone','!#ff6c21',x*d,2.25,-14,.56,1.12,.56,d*.16);
+      s.add('cone','!#ffdc62',x*d,2.13,-13.79,.32,.69,.32,-d*.12);
+    }
+  }
+  // Keystone arch with inset oak doors and a distant keep.
+  s.add('box','#5c3640',0,1.07,-17.85,3.6,3,.19);
+  for(let i=-7;i<=7;i++){
+    const x=i*.239,y=1.85+Math.sqrt(3.24-x*x);
+    s.add('box',i%2?'#643b38':'#75463c',x,y/2,-17.64,.232,y,.2);
+  }
+  for(let i=0;i<=16;i++){
+    const a=Math.PI*i/16;
+    s.add('box','#e2c090',2*Math.cos(a),1.85+2*Math.sin(a),-17.51,.48,.37,.46,a);
+  }
+  for(const x of [-1.34,0,1.34]){
+    const h=x===0?9:7;
+    s.add('box','#e0bd9b',x,h/2,-24,1.55,h,2);
+    s.add('roof','#404d72',x,h+.86,-24,2.56,2.1,2.56);
+    for(let y=4.2;y<h;y+=1.3)s.add('box','#633943',x,y,-22.98,.39,.71,.1);
+  }
+}
+
+function volcano(s:Scenery,end:T.Group,rnd:()=>number){
+  // Faceted caldera. Streams share the exact ridges of the mountain.
+  const rim=36,rings=12,verts:number[]=[],colors:number[]=[];
+  const point=(j:number,i:number)=>{
+    const t=j/rings,a=i/rim*tau+.06*Math.sin(t*16+i*.35);
+    const r=1.63+10.4*(1-t)**1.5+.32*Math.sin(7*a+t*5)+.24*Math.sin(11*a);
+    return [-2+Math.cos(a)*r,8*t-.5+.25*Math.sin(5*a),-25+Math.sin(a)*r];
+  };
+  for(let j=0;j<rings;j++)for(let i=0;i<rim;i++){
+    const a=point(j,i),b=point(j,i+1),c=point(j+1,i),d=point(j+1,i+1);
+    const stream=(i%6===1 || i%9===3 && j>4);
+    const band=(lo:number,hi:number,color:string)=>{
+      const mix=(p:number[],q:number[],r:number)=>p.map((v,n)=>v+(q[n]!-v)*r);
+      const left=mix(a,b,lo),right=mix(a,b,hi),top=mix(c,d,lo),edge=mix(c,d,hi);
+      verts.push(...left,...right,...top,...top,...right,...edge);
+      const paint=new T.Color(color);
+      for(let n=0;n<6;n++)colors.push(paint.r,paint.g,paint.b);
+    };
+    const rock=j===rings-1?'#df3819':rnd()<.5?'#392038':'#522538';
+    if(stream){
+      band(0,.24,rock);band(.24,.35,'#c62f1e');band(.35,.56,rnd()<.4?'#ffc142':'#ff7625');
+      band(.56,.68,'#e73921');band(.68,1,rock);
+    }else band(0,1,rock);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  end.add(new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false,fog:false})));
+  for(let i=0;i<100;i++){
+    const x=rnd()*10-5;
+    s.add('rock',i%3?'!#ff5a23':'!#ffd751',x-2,7.6+rnd()*3-.11*x*x,-25+rnd()*2,.09,.27,.09,-x*.24);
+  }
+  for(let i=0;i<28;i++){
+    const y=9+rnd()*8,size=1+rnd()*4;
+    s.add('rock',i%2?'#58223b':'#452336',-2+(y-9)*.64+rnd()*3,y,-28,size,size*.8,size);
+  }
+  for(let i=0;i<160;i++){
+    const x=rnd()*42-21,z=-11-rnd()*5;
+    const h=.28+rnd()**3*(.4+Math.abs(x)*.31);
+    s.add('rock',i%2?'#352035':'#482537',x,h*.34-.37,z,1+rnd(),h,1.8,rnd()*.3);
+    s.add('box',i%3?'!#ff6220':'!#ffc042',x,-.48,z+.8,1.75,.05,.18,rnd()*.045,rnd());
+  }
+}
+
 function sky(k:ArenaKit,id:Destination,rnd:()=>number) {
-  const texture=k.tex(3072,1536,(g)=>{
+  const extra=id==='tokyo'||id==='royal'||id==='volcano'?festive[id]:undefined;
+  const texture=k.tex(extra?16:3072,extra?1024:1536,(g)=>{
+
     const w=2048,h=1024;
-    g.scale(1.5,1.5);
+    if(!extra)g.scale(1.5,1.5);
     const grad=g.createLinearGradient(0,0,0,h);
-    const palette=id==='sakura'?['#2b3764','#85518a','#ef7f8d','#ffbb87','#ffdea4']:
+    const palette=extra?extra.sky:id==='sakura'?['#2b3764','#85518a','#ef7f8d','#ffbb87','#ffdea4']:
       id==='fjord'?['#020721','#071039','#102359','#2c5582','#6699be']:
       ['#020418','#0a0730','#211043','#311456','#562466'];
     [0,.36,.445,.478,.504].forEach((y,i)=>grad.addColorStop(y,palette[i]!));
     g.fillStyle=grad;g.fillRect(0,0,w,h);
+    if(extra)return;
     if(id==='sakura'){
       // Feather the sunset into long peach and rose cloud banks.
       const haze=rndGen(143);
@@ -249,7 +419,8 @@ export function buildDestination(id:Destination):ArenaHandle {
   root.add(dome,roof);
   const court=buildArenaCourt(k,root,{surface:cfg.inner,border:cfg.apron,kitchen:cfg.kitchen});
   const s=new Scenery();
-  const accent=id==='sakura'?'#ffae78':id==='fjord'?'#73fff3':'#64eaff';
+  const extra=id==='tokyo'||id==='royal'||id==='volcano'?festive[id]:undefined;
+  const accent=extra?extra.accent:id==='sakura'?'#ffae78':id==='fjord'?'#73fff3':'#64eaff';
   const board=k.tex(1024,312,()=>{});
   const boardMat=new T.MeshBasicMaterial({map:board,toneMapped:false});
   let previous='';
@@ -273,8 +444,11 @@ export function buildDestination(id:Destination):ArenaHandle {
   const end=new T.Group();
   if(id==='sakura')shrine(s,rnd);
   else if(id==='fjord')fjord(s,rnd);
+  else if(id==='tokyo')tokyo(s,end,k,rnd);
+  else if(id==='royal')royal(s,rnd);
+  else if(id==='volcano')volcano(s,end,rnd);
   else orbit(s,end,k,rnd);
-  if(id!=='orbit'){
+  if(id==='sakura'||id==='fjord'){
     const sun=new T.Mesh(new T.CircleGeometry(id==='sakura'?3.3:2.25,48),
       new T.MeshBasicMaterial({color:id==='sakura'?'#fff0bc':'#dafffe',fog:false,toneMapped:false}));
     sun.position.set(id==='sakura'?8:5,7.3,-37);end.add(sun);
@@ -288,7 +462,7 @@ export function buildDestination(id:Destination):ArenaHandle {
   for(const d of [-1,1])s.add('box','!'+accent,5.25,2.13+d*.68,-10.76,4.35,.045,.04);
   const face=new T.Mesh(new T.PlaneGeometry(4.23,1.29),boardMat);
   face.position.set(5.25,2.13,-10.76);end.add(face);
-  const deck=id==='orbit'?'#181e42':id==='fjord'?'#416487':'#773c43';
+  const deck=extra?extra.deck:id==='orbit'?'#181e42':id==='fjord'?'#416487':'#773c43';
   s.add('box',deck,0,-.27,-5.1,12,.49,10.2);
   for(const d of [-1,1]){
     s.add('box','!'+accent,d*5.15,-.009,-4.45,.058,.012,8.9);
@@ -313,13 +487,15 @@ export function buildDestination(id:Destination):ArenaHandle {
   const crowd=makeCrowd(k,root,seats,rnd);
   const particles=new T.BufferGeometry();
   const pts=[];
-  for(let i=0;i<300;i++){
+  for(let i=0;i<(id==='tokyo'?600:300);i++){
     const x=(rnd()-.5)*34;
-    pts.push(x,rnd()*9,(rnd()<.5?1:-1)*(10+rnd()*12));
+    pts.push(x,rnd()*9,(rnd()<.5?1:-1)*((extra?16:10)+rnd()*12));
   }
   particles.setAttribute('position',new T.Float32BufferAttribute(pts,3));
-  const flakes=new T.Points(particles,new T.PointsMaterial({color:id==='sakura'?'#ffdff0':'#bfffff',
-    size:id==='sakura'?.105:.055,transparent:true,opacity:.78,depthWrite:false}));
+  const rain=id==='tokyo',ember=id==='volcano';
+  const drops=rain?k.tex(16,64,(g)=>{g.fillStyle='#ffffff';g.fillRect(7,2,2,60);}):null;
+  const flakes=new T.Points(particles,new T.PointsMaterial({map:drops,color:ember?'#ff9c44':id==='royal'?'#ffe289':id==='sakura'?'#ffdff0':'#bfffff',
+    size:rain?.42:id==='sakura'?.105:.055,transparent:true,opacity:rain?.42:.78,depthWrite:false}));
   if(id!=='orbit') root.add(flakes);
   const sun=new T.DirectionalLight(cfg.sunColor,cfg.sunIntensity);
   sun.position.set(...cfg.sunPos);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);
@@ -335,7 +511,11 @@ export function buildDestination(id:Destination):ArenaHandle {
       if(id!=='orbit'){
         flakes.position.x=Math.sin(.4*t)*.6;
         const attr=particles.getAttribute('position');
-        for(let i=0;i<attr.count;i++) attr.setY(i,9-((t*(.35+.04*(i%6))+i*1.739)%9));
+        const speed=rain?13:ember?2.8:1;
+        for(let i=0;i<attr.count;i++){
+          const y=(t*speed*(.35+.04*(i%6))+i*1.739)%9;
+          attr.setY(i,ember?y:9-y);
+        }
         attr.needsUpdate=true;
       }
     }};

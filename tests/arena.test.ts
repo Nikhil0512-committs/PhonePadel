@@ -55,7 +55,7 @@ it.each(['jake','maya','ryan','marcus'])('batches %s without losing detail or jo
 
 import { buildDestination } from '../src/screen/destinationArenas';
 
-it.each(['sakura','fjord','orbit'] as const)('refreshes the scoreboard on %s only when the score changes', theme=>{
+it.each(['sakura','fjord','orbit','tokyo','royal','volcano'] as const)('refreshes the scoreboard on %s only when the score changes', theme=>{
   const fillText = vi.fn();
   vi.stubGlobal('document', { createElement: () => ({
     width: 0, height: 0,
@@ -69,7 +69,7 @@ it.each(['sakura','fjord','orbit'] as const)('refreshes the scoreboard on %s onl
   expect(arena.spectators).toBeGreaterThan(0);
 });
 
-it.each(['nia','axel'])('loads the articulated %s rig with a paddle and portrait',async id=>{
+it.each(['nia','axel','zane','aria','rex'])('loads the articulated %s rig with a paddle and portrait',async id=>{
   const bytes=readFileSync('public/models/'+id+'.glb');
   const {scene}=await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');
   expect(scene.getObjectByName(id)?.userData.asset_role).toBe('player');

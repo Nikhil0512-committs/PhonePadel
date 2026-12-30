@@ -192,9 +192,45 @@ export const GAME_CONFIG = {
       timingBonusMs:18, touchPrecision:1.05, superName:'Lime Lightning', superShot:'drive',
       displayStats:{pwr:9,spd:8,spn:7},
     },
+    {
+      id:'zane',name:'Zane',modelUrl:'/models/zane.glb',accentColor:'#44efff',
+      styleTag:'Legendary · Sprinter',speedMult:1.15,powerMult:.98,spinMult:1.03,
+      timingBonusMs:15,touchPrecision:1.05,superName:'Sonic Cut',superShot:'slice',
+      displayStats:{pwr:7,spd:10,spn:8},
+    },
+    {
+      id:'aria',name:'Aria',modelUrl:'/models/aria.glb',accentColor:'#ff87ca',
+      styleTag:'Legendary · Precision',speedMult:1.04,powerMult:1,spinMult:1.15,
+      timingBonusMs:26,touchPrecision:1.2,superName:'Prism Arc',superShot:'topspin',
+      displayStats:{pwr:7,spd:8,spn:10},
+    },
+    {
+      id:'rex',name:'Rex',modelUrl:'/models/rex.glb',accentColor:'#ff9145',
+      styleTag:'Legendary · Power',speedMult:.98,powerMult:1.12,spinMult:1.02,
+      timingBonusMs:12,touchPrecision:1,superName:'Meteor Strike',superShot:'smash',
+      displayStats:{pwr:10,spd:7,spn:7},
+    },
   ] satisfies readonly CharacterProfile[],
 
   themes: {
+    tokyo: {
+      id:'tokyo',label:'Neon Tokyo',sky:'#181037',fog:'#653b89',fogNear:16,fogFar:70,
+      hemiSky:'#bdeeff',hemiGround:'#472b77',hemiIntensity:1.55,sunColor:'#fff0ff',sunIntensity:1.95,
+      sunPos:[5,14,7],fillColor:'#ff68cc',fillIntensity:.8,grass:'#1e143d',apron:'#111734',
+      inner:'#184681',kitchen:'#7037a1',lineColor:'#eeffff',cloudColor:'#f93fb5',exposure:1.1,
+    },
+    royal: {
+      id:'royal',label:'Royal Courtyard',sky:'#f8dbb8',fog:'#ffc498',fogNear:19,fogFar:78,
+      hemiSky:'#fff2dd',hemiGround:'#735143',hemiIntensity:1.35,sunColor:'#fff0cd',sunIntensity:2,
+      sunPos:[-6,14,7],fillColor:'#aecaff',fillIntensity:.65,grass:'#889463',apron:'#452c4c',
+      inner:'#206352',kitchen:'#296d81',lineColor:'#fff5ce',cloudColor:'#fff1d5',exposure:1.1,
+    },
+    volcano: {
+      id:'volcano',label:'Volcanic Island',sky:'#fb6642',fog:'#d45c55',fogNear:16,fogFar:76,
+      hemiSky:'#ffd1ca',hemiGround:'#5b3450',hemiIntensity:1.55,sunColor:'#ffefda',sunIntensity:1.98,
+      sunPos:[4,13,7],fillColor:'#ff7844',fillIntensity:.77,grass:'#46213b',apron:'#24192d',
+      inner:'#293b60',kitchen:'#a04447',lineColor:'#fff8df',cloudColor:'#ffa765',exposure:1.15,
+    },
     sakura: {
       id: 'sakura',
       label: 'Sakura Shrine',

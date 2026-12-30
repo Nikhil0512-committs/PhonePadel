@@ -112,7 +112,11 @@ export class DoublesGame {
       if (!attempt.ok) return this.finish(awardFault(r,team(i),attempt.reason));
     }
     this.momentum.contact(i,volley,!!this.advancing[i]);
-    const shot = planShot({hitter:team(i), ballPos:this.ball.pos, swing, isCpu:!!cpu,
+    const hero=this.stamina[i]!.character;
+    const shot = planShot({
+      characterStats:['zane','aria','rex'].includes(hero)?cfg.characters.find(c=>c.id===hero):undefined,
+      comebackSmash:hero==='rex' && (team(i)===1?r.p1<r.p2:r.p2<r.p1),
+      hitter:team(i), ballPos:this.ball.pos, swing, isCpu:!!cpu,
       timingOffsetMs:cpu?.timingOffsetMs ?? (this.ball.pos.z-this.positions[i]!.z)*end(i)*73, aimOverrideX:cpu?.aimOverrideX,
       disableAimAssist:cpu?.forceError, isServe:serve, isVolley:volley, serveSide:this.right(this.server)?'right':'left'});
     const sweet=!serve && shot.timingLabel==='PERFECT';
@@ -144,7 +148,7 @@ export class DoublesGame {
     const safeDepth = !this.rules.bouncesSinceLastHit ? Math.max(depth,cfg.court.kitchenDepth+.22) : depth;
     const z = end(i) * (this.move[i] ? (this.move[i]! > 0 ? 7.45 : .85) : safeDepth);
     const speed = this.options.bots && i>=2 ? cfg.ai[this.options.difficulty].moveSpeedMps : cfg.hitting.autoRunSpeedMps;
-    this.feet[i]!.move(p,x,z,speed*this.pace[i]!*this.stamina[i]!.speedFactor,dt);
+    this.feet[i]!.move(p,x,z,speed*this.pace[i]!*this.stamina[i]!.speedFactor,dt,this.stamina[i]!.character==='zane');
   }
   step() {
     if (this.paused || this.rules.winner) return;

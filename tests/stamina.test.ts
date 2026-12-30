@@ -1,3 +1,4 @@
+import { Footwork } from '../src/shared/footwork';
 import { it,expect } from 'vitest';
 import { capacity, Stamina } from '../src/shared/stamina';
 import { DoublesGame } from '../server/doublesGame';
@@ -70,7 +71,8 @@ it('charges side-outs without spending a full point each time or farming rest',(
 it('limits exhausted speed and reach even for elite characters',()=>{
   for(const {id} of GAME_CONFIG.characters){
     const m=new Stamina(id);
-    for(let i=1;i<=15;i++){m.rally(12,48);m.endRally(i);}
+    // Play into deuce so even Rex's 184-point reserve is genuinely empty.
+    for(let i=1;i<=17;i++){m.rally(12,48);m.endRally(i);}
     expect(m.percent).toBe(0);
     expect(m.speedFactor).toBeCloseTo(.2);
     expect(m.reachFactor).toBeCloseTo(.72);
@@ -161,4 +163,28 @@ it('starts with two picks, grants sweet savings and uses character passives',()=
   const fresh=new Stamina('axel');
   fresh.contact(1,'slice');
   expect(before-axel.percent).toBeLessThan(100-fresh.percent);
+});
+
+it('lets Zane brake faster on reversals while preserving normal forward movement',()=>{
+  const reverse=(quick:boolean)=>{
+    const stride=new Footwork(),p={x:0,y:0,z:0};
+    for(let i=0;i<24;i++)stride.move(p,4,0,6,1/120,quick);
+    const first=p.x;
+    for(let i=0;i<8;i++)stride.move(p,-4,0,6,1/120,quick);
+    return [first,p.x-first] as const;
+  };
+  expect(reverse(true)[0]).toBe(reverse(false)[0]);
+  expect(reverse(true)[1]).toBeLessThan(reverse(false)[1]);
+});
+
+it('restores energy for consecutive perfect shots by Aria only within a rally',()=>{
+  const m=new Stamina('aria',5);
+  m.rally(7,18);m.contact(.75,'drive',true);
+  const first=m.speedFactor;
+  m.contact(.75,'drive',true);
+  expect(m.speedFactor).toBeGreaterThan(first);
+  m.endRally(1);
+  const next=m.speedFactor;
+  m.contact(.75,'drive',true);
+  expect(m.speedFactor).toBeLessThan(next);
 });

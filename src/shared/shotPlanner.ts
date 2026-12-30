@@ -357,6 +357,7 @@ export function planShot(params: {
   isVolley?: boolean;
   serveSide?: CourtSide;
   aimOverrideX?: number;
+  comebackSmash?:boolean;
   characterStats?: Pick<CharacterProfile, 'powerMult' | 'spinMult' | 'touchPrecision' | 'superShot'>;
   superShot?: boolean;
   /** True only for CPU opponents allowing tactical wide/unforced error targeting. */
@@ -542,7 +543,7 @@ export function planShot(params: {
     superShot,
   });
 
-  const effectiveSpeedBoost = powerMult * (superShot ? GAME_CONFIG.superShot.speedMultiplier : 1);
+  const effectiveSpeedBoost = powerMult * (params.comebackSmash && shotType==='smash'?1.08:1) * (superShot ? GAME_CONFIG.superShot.speedMultiplier : 1);
   let finalFlightT = clamp(
     flightTimeSec / Math.max(0.85, effectiveSpeedBoost),
     GAME_CONFIG.solver.minFlightTimeSec,

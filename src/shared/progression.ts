@@ -1,7 +1,7 @@
 import type { CharacterId, CourtRuleset, CourtTheme, Difficulty } from './types.js';
 
 export const unlockXP: Record<CharacterId, number> = {
-  jake: 0, maya: 0, ryan: 100, marcus: 300, kai: 600, mira: 1000, rowan: 1500, nia: 2000, axel: 2600,
+  jake: 0, maya: 0, ryan: 100, marcus: 300, kai: 600, mira: 1000, rowan: 1500, nia: 2000, axel: 2600, zane: 3300, aria: 4100, rex: 5000,
 };
 export const level = (xp: number) => 1 + Math.floor(xp / 100);
 export const reward = (online: boolean, won: boolean) => online ? (won ? 150 : 50) : (won ? 100 : 30);

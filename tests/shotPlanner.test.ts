@@ -413,3 +413,15 @@ describe.each([1,2] as const)('wide returns from player %i',hitter=>{
     }
   });
 });
+
+it('boosts a comeback smash without changing drive trajectory',()=>{
+  const strike=(comebackSmash:boolean,smash:boolean)=>planShot({
+    hitter:1,ballPos:{x:0,y:smash?1.6:.9,z:3},swing:makeSwing({power:.85,lift:smash?-.5:.05}),
+    timingOffsetMs:0,comebackSmash,
+    characterStats:GAME_CONFIG.characters.find(c=>c.id==='rex'),
+  });
+  const regular=strike(false,true),boost=strike(true,true);
+  expect(boost.shotType).toBe('smash');
+  expect(Math.abs(boost.velocity.z)).toBeGreaterThan(Math.abs(regular.velocity.z));
+  expect(strike(true,false).velocity).toEqual(strike(false,false).velocity);
+});

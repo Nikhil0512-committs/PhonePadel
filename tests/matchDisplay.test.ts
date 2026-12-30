@@ -7,7 +7,10 @@ it('shows remaining XP until the next unlock',()=>{
   expect(unlockHint(300)).toContain('Kai · 300 XP left');
   expect(unlockHint(0)).toContain('Ryan · 100 XP left');
   expect(unlockHint(1500)).toContain('Nia · 500 XP left');
-  expect(unlockHint(2600)).toContain('Full roster unlocked');
+  expect(unlockHint(2600)).toContain('Zane · 700 XP left');
+  expect(unlockHint(3300)).toContain('Aria · 800 XP left');
+  expect(unlockHint(4100)).toContain('Rex · 900 XP left');
+  expect(unlockHint(5000)).toContain('Full roster unlocked');
 });
 
 it('tracks consecutive hits and caps the meter at Blazing',()=>{
