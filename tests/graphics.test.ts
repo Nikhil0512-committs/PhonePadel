@@ -1,3 +1,4 @@
+import { correctionDecay } from '../src/screen/playback';
 import * as THREE from 'three';
 import { CourtScene } from '../src/screen/courtScene';
 import { expect, it } from 'vitest';
@@ -36,4 +37,19 @@ it('aligns the blade to contact in shoulder space without moving the ball or det
   expect(error()).toBeLessThan(before*.25);
   expect(contact).toEqual({x:1.28,y:1.18,z:3.66});
   expect(paddleGroup.position.toArray()).toEqual([0,-.65,.2]);
+});
+
+it('defaults to a native 1080p budget while keeping QHD selectable',()=>{
+  expect(renderRatio('Auto',1920,1080,1)).toBe(1);
+  expect(renderRatio('Auto',2560,1440,1)).toBe(.75);
+  expect(renderRatio('2K',1920,1080,1)).toBeGreaterThan(1);
+});
+
+it('does not let a delayed correction cancel a slow return',()=>{
+  for(const hz of [30,60,120,144]){
+    const error=.42,speed=2.5;
+    const remaining=error*correctionDecay(1/hz,error,speed,.015);
+    expect(remaining).toBeLessThan(error);
+    expect(speed/hz-(error-remaining)).toBeGreaterThan(.65*speed/hz);
+  }
 });

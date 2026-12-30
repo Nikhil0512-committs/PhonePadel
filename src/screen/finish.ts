@@ -62,7 +62,7 @@ export function graphicsPicker(value:Quality) {
 }
 
 const pixelBudget:Record<Quality,number>={
-  Low:921_600, Performance:1_550_000, Balanced:2_250_000, Auto:3_200_000,
+  Low:921_600, Performance:1_550_000, Balanced:2_250_000, Auto:2_073_600,
   '2K':2560*1440, Ultra:4_200_000,
 };
 

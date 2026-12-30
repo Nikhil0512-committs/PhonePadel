@@ -10,6 +10,13 @@ export function ballAtFrame(previous:Vec3,current:Vec3,alpha:number):Vec3 {
 }
 
 // Times in seconds. Use differences so the two clocks need no shared epoch.
+// Never let a late snapshot cancel the forward motion of a gentle shot.
+// Limit correction in metres per second relative to the current flight.
+export function correctionDecay(dt:number,error:number,speed:number,jitter:number) {
+  const rate=Math.min(8,Math.max(.4,speed*.34));
+  return Math.max(Math.exp(-dt/(.042+1.2*jitter)),1-dt*rate/Math.max(error,.001));
+}
+
 export class PacketTiming {
   private arrival?: number;
   jitter = 0;

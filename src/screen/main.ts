@@ -8,7 +8,7 @@ import { MatchAnalysis, showAnalysis } from './matchAnalysis.js';
 import { Stamina } from '../shared/stamina.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { OpponentRead } from './opponent.js';
-import { AvatarTrack, PacketTiming, SnapshotClock, ballAtFrame } from './playback.js';
+import { AvatarTrack, PacketTiming, SnapshotClock, correctionDecay } from './playback.js';
 import { defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
@@ -3534,15 +3534,13 @@ export class PhonePadelScreenApp {
     // previous tick here would keep the ball moving into the paddle.
     // Guests already have their own snapshot clock and correction offsets.
     const renderBallPos: Vec3 = showServePreview ? previewPos : !this.ball.active ? this.ball.pos
-      : this.isOnlineGuest
-        ? ballAtFrame(this.prevBallPos,this.ball.pos,this.accumulator/GAME_CONFIG.ball.fixedDt)
-        : this.ballFrames.sample(this.ball,this.accumulator,isWallMode,this.ruleset==='padel_walls');
+      : this.ballFrames.sample(this.ball,this.accumulator,isWallMode,this.ruleset==='padel_walls');
 
     if (this.isOnlineGuest && this.ball.active && !showServePreview) {
       // Limit correction speed so bursty packets don't briefly reverse flight.
       const error=Math.hypot(this.guestCorrection.x,this.guestCorrection.y,this.guestCorrection.z);
-      const decay = Math.max(Math.exp(-baseDt/(.042+1.2*(this.guestTiming?.jitter ?? 0))),
-        1-baseDt*8/Math.max(error,.001));
+      const v=this.ball.vel;
+      const decay=correctionDecay(baseDt,error,Math.hypot(v.x,v.y,v.z),this.guestTiming?.jitter??0);
       for (const axis of ['x', 'y', 'z'] as const) {
         this.guestCorrection[axis] *= decay;
         renderBallPos[axis] += this.guestCorrection[axis];

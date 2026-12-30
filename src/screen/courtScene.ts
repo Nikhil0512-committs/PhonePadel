@@ -167,7 +167,7 @@ export class CourtScene {
   }
 
   private quality:Quality=(()=>{
-    const preset=window.innerWidth>=1280?'2K':'Performance';
+    const preset=window.innerWidth>=1280?'Auto':'Performance';
     try {return quality(localStorage.getItem('phonepadel.graphics')??preset);} catch {return preset;}
   })();
   get graphicsMode(){return this.quality;}
@@ -400,7 +400,9 @@ export class CourtScene {
         #include <opaque_fragment>
       `);
     };
-    this.ballMesh.castShadow = true;
+    // The projected contact shadow tracks every displayed position. A second
+    // shadow baked into a throttled light pass looks like a stationary ball.
+    this.ballMesh.castShadow = false;
     this.scene.add(this.ballMesh);
 
     // Color-coded glowing ball trail
@@ -408,7 +410,7 @@ export class CourtScene {
     // One draw call for all beads. Opacity is constant per instance.
     const material=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false});
     material.color=this.trailColor;
-    const alpha=Float32Array.from({length:15},(_,i)=>.55*(1-(i+1)/16));
+    const alpha=Float32Array.from({length:15},(_,i)=>.32*Math.max(0,1-i/8)**2);
     trailGeo.setAttribute('trailAlpha',new THREE.InstancedBufferAttribute(alpha,1));
     material.onBeforeCompile=shader=>{
       shader.vertexShader='attribute float trailAlpha; varying float fadeAlpha;\n'+
@@ -1108,7 +1110,7 @@ export class CourtScene {
       if (ballTrailEnabled && !paused) {
         // Sample in seconds, not frames. The tail keeps a consistent length
         // across 30/60/120 Hz and doesn't stretch when a frame arrives late.
-        const interval=1/60;
+        const interval=1/120;
         if(!this.trailPositions.length) {
           this.lastTrailPoint.copy(visualPos);
           this.trailPositions.push(this.trailPool[0]!.copy(visualPos));
@@ -1123,10 +1125,10 @@ export class CourtScene {
         this.lastTrailPoint.copy(visualPos);
         const speed=this.trailPositions.length>1 ? this.trailPositions[0]!.distanceTo(this.trailPositions[1]!)/interval : 0;
         const trailWeight=.54+.46*Math.min(1,speed/14);
-        this.trail.count=Math.min(this.trailPositions.length-1,Math.round(3+Math.min(12,speed*.8)));
+        this.trail.count=Math.min(this.trailPositions.length-1,Math.round(Math.min(8,speed*.7)));
         this.trail.visible=this.trail.count>0;
         for(let i=1;i<=this.trail.count;i++){
-          const size=(.28+(1-i/16)*.62)*trailWeight;
+          const size=(.24+(1-i/9)*.57)*trailWeight;
           this.trailPoint.lerpVectors(this.trailPositions[i]!,this.trailPositions[i-1]!,this.trailElapsed/interval);
           this.trail.setMatrixAt(i-1,this.trailMatrix.makeScale(size,size,size).setPosition(this.trailPoint));
         }
@@ -1311,7 +1313,7 @@ export class CourtScene {
     // Render the court and ball every frame. Extra shadow passes
     // compete with gameplay for GPU time on high refresh rate displays.
     const shadowNow = performance.now();
-    if (shadowNow - this.lastShadowMs >= this.shadowIntervals[this.effectLevel]!) {
+    if (this.renderer.shadowMap.enabled && shadowNow - this.lastShadowMs >= this.shadowIntervals[this.effectLevel]!) {
       this.renderer.shadowMap.needsUpdate = true;
       this.lastShadowMs = shadowNow;
     }

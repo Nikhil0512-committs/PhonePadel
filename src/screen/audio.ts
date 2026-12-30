@@ -1,10 +1,11 @@
 import { GAME_CONFIG } from '../shared/config.js';
 import type { ShotType } from '../shared/types.js';
 
-// Six 200 ms mono contacts followed by a short courtside applause tail.
+// Four dry paddle hits, one court bounce, then a separate applause tail.
 // Decode once, never fetch or synthesize on the contact path.
 const courtUrl = new URL('./court.wav', import.meta.url).href;
-const slice = .2;
+const slice = .1;
+const applause = 5;
 
 export class GameAudio {
   private ctx?: AudioContext;
@@ -53,29 +54,29 @@ export class GameAudio {
       filter.frequency.value = cutoff;
       source.connect(filter).connect(gain);
     } else source.connect(gain);
-    source.start(0, index * slice, index === 6 ? this.samples.duration - 6 * slice : slice);
+    source.start(0, index * slice, index === applause ? this.samples.duration - applause * slice : slice);
   }
 
   playPaddleHit(power:number, shot:ShotType, far=false, sweet=false) {
     const p = Math.max(0, Math.min(1, power));
     const strength = shot==='smash' ? 1 : shot==='dink' ? p*.42 : shot==='drop' ? p*.65 : p;
-    const first = strength < .36 ? 0 : strength < .73 ? 2 : 4;
+    const first = strength < .48 ? 0 : 2;
     let index = first + Math.floor(Math.random()*2);
     if (index === this.lastIndex) index ^= 1;
     this.lastIndex = index;
-    const rate = .87 + .22*strength + .04*Math.random() + (sweet ? .05 : 0);
-    this.play(index, (.52 + strength*.86)*(far ? .69 : 1), rate, far ? 5500 : undefined);
+    const rate = .97 + .075*strength + .018*Math.random() + (sweet ? .025 : 0);
+    this.play(index, (.46 + strength*.7)*(far ? .69 : 1), rate, far ? 5500 : undefined);
   }
 
-  playBounce(speed:number) { this.play(1, .26 + Math.min(.35,speed*.024), .68, 1950); }
-  playWallHit(speed:number) { this.play(3, .35 + Math.min(.35,speed*.02), .77, 2900); }
+  playBounce(speed:number) { this.play(4, .24 + Math.min(.32,speed*.02), .86); }
+  playWallHit(speed:number) { this.play(4, .30 + Math.min(.36,speed*.02), 1.18); }
   playGlassHit(speed:number) { this.play(0, .3 + Math.min(.4,speed*.022), 1.2); }
-  playNetHit() { this.play(2, .33, .53, 980); }
+  playNetHit() { this.play(4, .23, .79, 1050); }
 
   playPoint(won:boolean) { this.playCrowdCheer(won ? .29 : .19); }
   playCrowdCheer(volume=.36) {
     if (!this.ctx || this.ctx.currentTime - this.lastCheer < 2.5) return;
     this.lastCheer = this.ctx.currentTime;
-    this.play(6, volume, .96 + Math.random()*.08);
+    this.play(applause, volume, .96 + Math.random()*.08);
   }
 }
