@@ -6,6 +6,7 @@ import { Haptics } from './haptics.js';
 import { capacity, passives } from '../shared/stamina.js';
 import { WristTracker } from '../shared/paddlePose.js';
 import { motionTime } from './motionClock.js';
+import { PaddleView } from './paddleView.js';
 import { SwingProfile } from './swingProfile.js';
 import '../ui/matchDisplay.css';
 import { requestExit, syncExit, confirmingExit } from '../ui/exit.js';
@@ -107,6 +108,7 @@ class ControllerApp {
   private readonly rtc: ControllerRtcLink;
   private readonly platform = detectPlatform();
   private readonly playerToken = getOrCreatePlayerToken();
+  private readonly paddleView=new PaddleView();
   private readonly swingProfile = new SwingProfile();
   private readonly detector: SwingDetector;
   private readonly debugView: SensorDebugView;
@@ -142,6 +144,8 @@ class ControllerApp {
   private calTimer: number | null = null;
 
   private gameState: StateMessage | null = null;
+  private lastContact='';
+  private lastTiming='';
   private feedbackText = 'Follow the arrow on the court';
   private feedbackClass = '';
   private feedbackTimer: number | null = null;
@@ -326,12 +330,17 @@ class ControllerApp {
 
       case 'state': {
         if (this.gameState?.phase !== msg.phase) {
+          if(msg.phase==='result'||msg.phase==='paused'||msg.phase==='lobby') this.swingProfile.save();
+          if(msg.phase==='lobby'||msg.phase==='result') this.lastContact=this.lastTiming='';
           this.showMatchOptions=false;
           window.scrollTo(0,0);
           this.toolsOpen=false;
           closeRulebook();
         }
         if(this.step==='ready')this.haptics.state(this.gameState,msg);
+        if(msg.phase==='match' && msg.doubles && msg.impact && msg.impact.id!==this.gameState?.impact?.id) {
+          this.showFeedback({type:'feedback',kind:'hit',...msg.impact},false);
+        }
         syncExit(msg.phase);
         this.gameState = msg;
         // Do not clobber safety/connect/motion/calibration UI while the player is setting up.
@@ -702,7 +711,7 @@ class ControllerApp {
       const previousPhase=this.detector.getPhase();
       const { processed, swing:raw } = this.detector.processSampleWithDiagnostics(sample);
       const swing=raw && this.responseMode==='balanced' && this.step==='ready' && this.joined &&
-        this.gameState?.phase==='match' && this.gameState.rallyCount>0
+        !this.toolsOpen && (state?.phase==='wall_rally' || (state?.phase==='match' && state.rallyCount>0))
         ? this.swingProfile.apply(raw,this.detector.getCalibration()) : raw;
       // Get the swing onto the wire before debug logging, meters and feedback.
       if (swing && this.step === 'ready' && this.joined && !this.toolsOpen &&
@@ -720,6 +729,8 @@ class ControllerApp {
         const packet=this.wrist.sample(processed,starting);
         if(packet) this.rtc.sendPose(packet);
       }
+      if(!this.toolsOpen && this.step==='ready' && !document.hidden)
+        this.paddleView.update(processed,this.detector.getCalibration());
       if(this.debugView.capturing)
         this.debugView.pushProcessedSample(processed, this.detector.getDiagnostics().liveVelocity);
       this.maybeStreamTelemetry(sample);
@@ -969,16 +980,27 @@ class ControllerApp {
     }
   }
 
-  private showFeedback(msg: FeedbackMessage): void {
+  private showFeedback(msg: FeedbackMessage, vibrate=true): void {
+    if(msg.kind==='hit') {
+      const readout=this.mainCardEl.querySelector<HTMLElement>('.stroke-readout');
+      if(readout) {
+        readout.textContent=this.lastContact=[msg.shot?.toUpperCase(),msg.power!==undefined?Math.round(msg.power*100)+'% power':'',msg.timing].filter(Boolean).join(' · ');
+        readout.dataset.timing=this.lastTiming=msg.timing??'';
+      }
+    }
     const parts: string[] = [];
     if (msg.timing) parts.push(msg.timing);
     if (msg.shot) parts.push(msg.shot.toUpperCase());
     if (msg.kind === 'hit' && msg.power !== undefined) parts.push(Math.round(msg.power * 100) + '%');
+    if(msg.kind==='hit' && this.lastContact) {
+      parts.length=0;
+      if(!msg.reason)parts.push(msg.superShot?'Super shot':msg.timing==='PERFECT'&&msg.shot!=='serve'?'Sweet spot':'In play');
+    }
     if (msg.reason) parts.push(msg.reason);
     this.feedbackText = parts.length > 0 ? parts.join(' · ') : msg.kind.toUpperCase();
     this.feedbackClass = msg.kind;
 
-    this.haptics.feedback(msg);
+    if(vibrate) this.haptics.feedback(msg);
 
     this.flashEl.className = `feedback-flash ${msg.kind}`;
     if (this.flashTimer !== null) window.clearTimeout(this.flashTimer);
@@ -1458,7 +1480,7 @@ class ControllerApp {
             <span class="rocker-title">FORWARD · RUSH NET</span>
             <span class="rocker-sub">Hold top half · Left/Right is automatic</span>
           </button>
-          ${motion ? '<div class="rocker-center-swing" style="text-align:center">SWING YOUR PHONE</div>' :
+          ${motion ? `<div class="rocker-center-swing" style="text-align:center"><span class="live-paddle">${paddleIcon}</span>SWING YOUR PHONE</div>` :
             '<button type="button" class="rocker-center-swing" id="tap-swing">TAP OR SWIPE</button>'}
           <button type="button" class="rocker-zone ${this.activeMoveDir === 1 ? 'active' : ''}" id="move-back">
             <span class="rocker-arrow">▼</span>
@@ -1469,7 +1491,7 @@ class ControllerApp {
       `
       : `
         <button type="button" class="swing-pad" ${motion ? 'disabled' : 'id="tap-swing"'}>
-          ${paddleIcon}
+          ${motion?`<span class="live-paddle">${paddleIcon}</span>`:paddleIcon}
           <span>${motion ? 'Swing to hit' : 'Tap or swipe'}</span>
           <span class="sub">${motion ? 'Eyes on the court. Swing as the ball arrives.' : 'Tap to drive · Swipe up or down for lift or slice'}</span>
           ${motion?'':'<span class="aim-guide">← Release where you want to aim →</span>'}
@@ -1514,6 +1536,10 @@ class ControllerApp {
         <strong id="fuel-label">${fuel}%</strong>
       </div>`:''}
       ${inPlay || phase==='test_lab' || (phase==='tutorial' && st?.tutorial?.practicing && !motion) ? actionArea : ''}
+      ${inPlay?`<div class="stroke-info">
+        <span class="stroke-readout" aria-live="polite">Last shot · —</span>
+        ${motion?'<span class="grip-cue" hidden>Grip shifted · Return to your starting angle</span>':''}
+      </div>`:''}
       <dialog class="paddle-settings">
       <button class="btn btn-primary" id="close-tools">Done</button>
       ${this.motionStatus === 'active' ? `<button type="button" id="switch-input" class="btn btn-outline btn-sm">${motion ? 'Use touch controls' : 'Use phone motion'}</button>` : ''}
@@ -1680,6 +1706,12 @@ class ControllerApp {
     drawer.querySelector('#close-tools')?.addEventListener('click',()=>drawer.close());
     const tap = this.mainCardEl.querySelector<HTMLButtonElement>('#tap-swing');
     if(tap) bindStrokePad(tap,stroke=>this.triggerFallbackSwing(stroke));
+    const readout=this.mainCardEl.querySelector<HTMLElement>('.stroke-readout');
+    if(readout && this.lastContact){
+      readout.textContent=this.lastContact;
+      readout.dataset.timing=this.lastTiming;
+    }
+    this.paddleView.bind(this.mainCardEl);
     bindGuide(drawer.querySelector('.stroke-guide')!,motion);
     this.mainCardEl.querySelector('#move-auto')?.addEventListener('click', () =>
       this.sendMenuAction('set_movement', { movementMode: 'auto' }),

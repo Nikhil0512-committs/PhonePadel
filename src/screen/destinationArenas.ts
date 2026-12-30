@@ -279,7 +279,7 @@ function mountains(s:Scenery,rnd:()=>number,snow:boolean){
   }
 }
 
-function shrine(s:Scenery,rnd:()=>number){
+function shrine(s:Scenery,rnd:()=>number,leaves:Scenery){
   mountains(s,rnd,false);
   // Gate and lacquered footbridge across the reflecting pool.
   for(const x of [-2.4,2.4]){
@@ -313,7 +313,7 @@ function shrine(s:Scenery,rnd:()=>number){
       s.add('pole','#512239',x+b*.61,y-.6,z,.23,2.2,.23,-b*.84);
       for(let j=0;j<14;j++){
         const col=['#ffc1cd','#f17ca6','#ff9abb','#ffd5dd'][j%4]!;
-        s.add('rock',col,x+b*1.48+(rnd()-.5)*2,y+.62-Math.abs(b)*.45+rnd()*1.3,z+rnd()*2-1,1.3+rnd()*1.7,1.25+rnd(),1.8,rnd(),rnd());
+        leaves.add('rock',col,x+b*1.48+(rnd()-.5)*2,y+.62-Math.abs(b)*.45+rnd()*1.3,z+rnd()*2-1,1.3+rnd()*1.7,1.25+rnd(),1.8,rnd(),rnd());
       }
     }
   }
@@ -325,15 +325,15 @@ function shrine(s:Scenery,rnd:()=>number){
   }
 }
 
-function fjord(s:Scenery,rnd:()=>number){
+function fjord(s:Scenery,rnd:()=>number,leaves:Scenery){
   mountains(s,rnd,true);
   for(let i=0;i<130;i++){
     const x=(rnd()-.5)*62,z=-19-rnd()*11,h=1.6+rnd()*4.6;
     s.add('pole','#172940',x,0,z,.24,2,.24);
     for(let j=0;j<3;j++){
       const w=h*(.51-.09*j),y=h*(.34+j*.19);
-      s.add('cone','#073847',x,y,z,w,h*.51,w);
-      s.add('cone','#b4e1fd',x,y+.059*h,z,w*.81,h*.42,w*.81);
+      leaves.add('cone','#073847',x,y,z,w,h*.51,w);
+      leaves.add('cone','#b4e1fd',x,y+.059*h,z,w*.81,h*.42,w*.81);
     }
   }
   for(const d of [-1,1])for(let i=0;i<14;i++){
@@ -442,8 +442,9 @@ export function buildDestination(id:Destination):ArenaHandle {
   };
   const seats:SeatInfo[]=[];
   const end=new T.Group();
-  if(id==='sakura')shrine(s,rnd);
-  else if(id==='fjord')fjord(s,rnd);
+  const leaves=new Scenery();
+  if(id==='sakura')shrine(s,rnd,leaves);
+  else if(id==='fjord')fjord(s,rnd,leaves);
   else if(id==='tokyo')tokyo(s,end,k,rnd);
   else if(id==='royal')royal(s,rnd);
   else if(id==='volcano')volcano(s,end,rnd);
@@ -477,8 +478,25 @@ export function buildDestination(id:Destination):ArenaHandle {
     }
     s.add('box',deck,d*5.87,.82,-5,.12,.11,10);
   }
+  // Animate the canopy as a batch, keeping trunks and scenery static.
+  const canopy=new T.Group();
+  leaves.finish(canopy);
+  end.add(canopy);
+  const pennants=new Scenery();
+  if(id!=='orbit')for(const x of [-5.7,5.7]){
+    s.add('pole',deck,x,1.78,-8.8,.055,3.6,.055);
+    // Both pennants share one pivot at their hoist line.
+    for(let i=0;i<7;i++)pennants.add('box',i===1?'#ffffff':accent,
+      x,.0,-.061-i*.12,.035,.48-.06*i,.124);
+  }
+  const flags=new T.Group();
+  flags.position.set(0,3.26,-8.8);
+  pennants.finish(flags);
+  end.add(flags);
   s.finish(end);root.add(end);
   const mirrored=end.clone();mirrored.rotation.y=Math.PI;root.add(mirrored);
+  const backCanopy=mirrored.children[end.children.indexOf(canopy)]!;
+  const backFlags=mirrored.children[end.children.indexOf(flags)]!;
   if(id!=='orbit')k.box(root,120,.15,120,cfg.grass,0,-.58,0,false);
   for(const d of [-1,1])makeStand(k,root,seats,rnd,{
     cx:d*7.1,cz:0,ry:d*Math.PI/2,width:12,rows:3,step:[cfg.apron,deck],seat:cfg.kitchen,front:deck,
@@ -509,6 +527,12 @@ export function buildDestination(id:Destination):ArenaHandle {
     update(t){
       if(id!=='sakura') dome.rotation.y=t*(id==='orbit'?.002:.008);
       if(id!=='orbit'){
+        const wind=Math.sin(.87*t)+.34*Math.sin(2.21*t);
+        canopy.position.x=.058*wind;
+        backCanopy.position.x=-.046*wind;
+        flags.rotation.y=.68+.2*wind+.07*Math.sin(5*t);
+        backFlags.rotation.y=flags.rotation.y-.12;
+        flags.rotation.x=backFlags.rotation.x=.07*Math.sin(3.6*t);
         flakes.position.x=Math.sin(.4*t)*.6;
         const attr=particles.getAttribute('position');
         const speed=rain?13:ember?2.8:1;

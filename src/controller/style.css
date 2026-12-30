@@ -941,3 +941,12 @@ body:has(.menu-view){background:linear-gradient(160deg,#102735,#08161f 52%);font
 .learning .feedback-banner:not(.hit,.fault,.point,.miss){display:none}
 .learning .stroke-lesson .motion-diagram svg{height:clamp(72px,14dvh,112px)}
 .playing .swing-pad:active{transform:none}
+
+.live-paddle{display:block;will-change:transform;pointer-events:none}
+.live-paddle .stroke-art{max-width:100%}
+.playing .rocker-pad .live-paddle .stroke-art{height:44px;width:60px;margin:0 auto}
+.stroke-info{font-size:clamp(11px,3.4vw,14px);line-height:1.55;text-align:center;font-weight:750;color:#cce8f4;font-variant-numeric:tabular-nums}
+.stroke-readout[data-timing=PERFECT]{color:#70f3cd}
+.grip-cue:not([hidden]){display:block;color:#ffda86}
+@media(orientation:landscape) and (max-height:540px){.playing .stroke-info{grid-column:2;grid-row:5}.playing .rocker-pad .live-paddle{display:none}}
+@media(prefers-reduced-motion:reduce){.live-paddle{transform:none!important;will-change:auto}}

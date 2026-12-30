@@ -126,7 +126,7 @@ export class DoublesGame {
     const speed=Math.round(Math.hypot(shot.velocity.x,shot.velocity.y,shot.velocity.z)*3.6);
     this.speed=Math.max(this.speed,speed);
     if(shot.shotType==='smash') this.smash[i]=Math.max(this.smash[i]!,speed);
-    this.hit = {sweet,id:(this.hit?.id ?? 0)+1,seat:i,shot:shot.shotType,side:swing.side,pos:{...this.ball.pos}};
+    this.hit = {sweet,power:Math.round(swing.power*100)/100,timing:shot.timingLabel,id:(this.hit?.id ?? 0)+1,seat:i,shot:shot.shotType,side:swing.side,pos:{...this.ball.pos}};
     this.lastShot = this.time;
     this.pending.clear();
     Object.assign(this.ball,{active:true,vel:shot.velocity,topspin:shot.topspin,sidespin:shot.sidespin});

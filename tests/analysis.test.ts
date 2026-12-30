@@ -36,7 +36,7 @@ it('matches a doubles bounce to the prior hitter before a simultaneous return',(
 it('keeps timing gaps fixed and prioritizes confirmed contacts',()=>{
   expect(pulse(patterns.perfect,'off')).toEqual([]);
   expect(pulse(patterns.perfect,'strong')[1]).toBe(patterns.perfect[1]);
-  expect(impact({type:'feedback',kind:'miss'})).toBeUndefined();
+  expect(impact({type:'feedback',kind:'miss'})).toBe('miss');
   expect(impact({type:'feedback',kind:'hit',shot:'serve',timing:'PERFECT'})).toBe('serve');
   expect(impact({type:'feedback',kind:'hit',shot:'drive',timing:'PERFECT',superShot:true})).toBe('super');
 });
@@ -65,4 +65,16 @@ it('cues both sides once at match point and stays silent at deuce',()=>{
     h.state(s,next);h.state(next,next);
     expect(vibrate).toHaveBeenCalledExactlyOnceWith(patterns.pressure);
   }
+});
+
+it('keeps shot identity on perfect contact and scales pulses with power',()=>{
+  const vibrate=vi.fn(()=>true);
+  vi.stubGlobal('navigator',{vibrate});vi.stubGlobal('document',{hidden:false});
+  const h=new Haptics();
+  for(const power of [.3,.9])h.feedback({type:'feedback',kind:'hit',shot:'drive',power,timing:'PERFECT'});
+  h.feedback({type:'feedback',kind:'hit',shot:'dink',power:.3,timing:'PERFECT'});
+  const pulses=vibrate.mock.calls as unknown as number[][][];
+  expect(pulses[0]![0]![0]).toBeLessThan(pulses[1]![0]![0]!);
+  expect(pulses[2]![0]![0]).toBeLessThan(pulses[0]![0]![0]!);
+  expect(pulses[2]![0]!.length).toBe(3);
 });

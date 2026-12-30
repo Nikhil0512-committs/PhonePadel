@@ -284,7 +284,7 @@ export class DoublesClient {
       msg.energyPct=f.energy?.[l.me];
       msg.character=l.seats[l.me]?.character??msg.character;
       if(f.hit?.seat===l.me && !f.rules.awaitingServe)
-        msg.impact={id:f.hit.id,shot:f.hit.shot,sweet:!!f.hit.sweet};
+        msg.impact={power:f.hit.power,timing:f.hit.timing,id:f.hit.id,shot:f.hit.shot,sweet:!!f.hit.sweet};
     }
     msg.competition=l?.king?'King':l?.stage!==undefined?'Stage '+(l.stage+1)+'/3':
       l?.bestOf && l.bestOf>1?'BO'+l.bestOf+' · '+l.series?.join('–'):undefined;
@@ -384,7 +384,7 @@ export class DoublesClient {
         this.scene.triggerSwingAnim(slot,hit.side,hit.shot,hit.pos);
         this.scene.setShotColor(hit.shot,slot);
         const power = hit.shot==='dink' ? .3 : hit.shot==='drop' ? .5 : hit.shot==='drive' ? .85 : .68;
-        this.audio.playPaddleHit(power,hit.shot,team(hit.seat)!==team(l.me),!!hit.sweet);
+        this.audio.playPaddleHit(hit.power??power,hit.shot,team(hit.seat)!==team(l.me),!!hit.sweet);
         if(hit.sweet) {this.scene.sweetSpot(hit.pos);}
       } else {
         this.scene.spawnBounceRipple(c.pos,isInBounds(c.pos.x,c.pos.z)?'#ffe938':'#ff4f64');

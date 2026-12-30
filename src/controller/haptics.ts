@@ -4,7 +4,7 @@ import {rallyStatus} from '../ui/matchDisplay.js';
 export const patterns={
   dink:[12],drop:[19],drive:[36],serve:[28],volley:[21,18,10],topspin:[22,25,24],
   slice:[12,18,29],lob:[26,30,12],smash:[66],bandeja:[35,17,18],
-  perfect:[16,28,19],super:[25,22,25,22,55],point:[30,45,55],fault:[56,54,56],
+  miss:[9,36,10],mishit:[12,24,32],empty:[48,35,16,35,16],perfect:[16,28,19],super:[25,22,25,22,55],point:[30,45,55],fault:[56,54,56],
   charged:[15,30,36],tired:[48,65,16],pressure:[19,65,27,260,17,65,26],victory:[28,35,28,35,72],defeat:[67,70,23]
 };
 type Cue=keyof typeof patterns;
@@ -16,9 +16,10 @@ export function pulse(pattern:number[],level:Level){
   return pattern.map((v,i)=>i%2?v:Math.max(8,Math.round(v*levels[level])));
 }
 export function impact(msg:FeedbackMessage):Cue|undefined {
-  if(msg.kind==='miss')return;
+  if(msg.kind==='miss')return 'miss';
   if(msg.kind!=='hit')return msg.kind;
   if(msg.superShot)return 'super';
+  if(msg.timing==='MISS')return 'mishit';
   if(msg.timing==='PERFECT' && msg.shot!=='serve')return 'perfect';
   return msg.shot??'drive';
 }
@@ -27,6 +28,7 @@ export class Haptics {
   private busy=0;
   private lastHit=0;
   private warned=false;
+  private depleted=false;
   private pressure=false;
   constructor(){
     try{
@@ -53,13 +55,21 @@ export class Haptics {
   }
   feedback(msg:FeedbackMessage){
     const cue=impact(msg);
-    if(cue)this.play(cue,msg.kind==='hit');
+    if(!cue)return;
+    if(cue==='super')return this.play('super',true);
+    if(msg.kind!=='hit' || !msg.shot || msg.superShot || cue==='mishit')return this.play(cue);
+    const pattern=patterns[msg.shot].slice();
+    const scale=msg.power===undefined?1:.72+.53*msg.power;
+    pattern[0]=Math.max(8,Math.round(pattern[0]!*scale));
+    if(cue==='perfect') pattern.push(23,12);
+    else if(msg.timing==='EARLY'||msg.timing==='LATE') pattern.push(35,8);
+    this.play(pattern,true);
   }
   state(prev:StateMessage|null,s:StateMessage){
     if(s.phase==='result' && s.winner && !prev?.winner && s.myTeam)
       this.play(s.winner===s.myTeam?'victory':'defeat',true);
     if(s.phase!=='match'){
-      if(s.phase!=='paused'){this.warned=false;this.pressure=false;this.lastHit=0;}
+      if(s.phase!=='paused'){this.depleted=false;this.warned=false;this.pressure=false;this.lastHit=0;}
       return;
     }
     const me=s.doubles?s.myTeam:s.guestScreen?2:1;
@@ -70,14 +80,19 @@ export class Haptics {
     }
     if(s.impact && s.impact.id>this.lastHit){
       this.lastHit=s.impact.id;
-      this.play(s.impact.sweet?'perfect':s.impact.shot,true);
+      this.feedback({type:'feedback',kind:'hit',...s.impact,timing:s.impact.timing??(s.impact.sweet?'PERFECT':undefined)});
     }
     const pressure=!s.rallyCount &&
       rallyStatus(s.score,s.whoServes,s.targetScore??11,0,false).matchPoint;
     if(pressure&&!this.pressure)this.play('pressure');
     this.pressure=pressure;
     if(!s.doubles && (s.superCharge??0)>=100 && (prev?.superCharge??0)<100)this.play('charged');
-    if(!this.warned && (s.energyPct??100)<20)this.warned=this.play('tired');
+    const energy=s.energyPct??100;
+    if(energy>29)this.warned=false;
+    if(energy>13)this.depleted=false;
+    if(energy<=5){
+      if(!this.depleted)this.depleted=this.warned=this.play('empty');
+    } else if(!this.warned && energy<20)this.warned=this.play('tired');
   }
   panel(){
     const options=(obj:object,sel:string)=>Object.keys(obj).map(k=>'<option '+(k===sel?'selected':'')+'>'+k+'</option>').join('');

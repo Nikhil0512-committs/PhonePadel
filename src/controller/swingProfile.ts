@@ -7,16 +7,18 @@ const median=(values:number[])=>values.sort((a,b)=>a-b)[Math.floor(values.length
 // thresholds for detecting a swing. Keep only a window of normal returns.
 export class SwingProfile {
   private calibration?:CalibrationData;
+  private dirty=false;
   private groups=new Map<string,{samples:{power:number;wrist:number}[];gain:number;spin:number}>();
 
   // Persist only bounded tuning values, never the underlying motion samples.
   // Run storage operations outside the sensor callback.
   save() {
     const cal=this.calibration;
-    if(!cal || !this.groups.size) return;
+    if(!cal || !this.groups.size || !this.dirty) return;
     const values=Array.from(this.groups,([key,{gain,spin}])=>({key,gain,spin}));
     try {
       localStorage.setItem('phonepadel.swingProfile',JSON.stringify({at:cal.calibratedAt,hand:cal.hand,values}));
+      this.dirty=false;
     } catch { /* Session-only tuning when browser storage is blocked. */ }
   }
 
@@ -51,8 +53,13 @@ export class SwingProfile {
       if(group.samples.length>=5) {
         const strength=median(group.samples.map(x=>x.power));
         const wrist=median(group.samples.map(x=>x.wrist));
-        group.gain+=(clamp((.58-strength)*.55,.09)-gain)*.2;
-        group.spin+=(clamp((.65-wrist)*.4,.12)-spin)*.2;
+        // Let consistent strokes settle quickly. Ease off adaptation for a
+        // mixture of power drives and soft blocks, without re-aiming the shot.
+        const spread=median(group.samples.map(x=>Math.abs(x.power-strength)));
+        const rate=.2/(1+spread*8);
+        group.gain+=(clamp((.58-strength)*.55,.09)-gain)*rate;
+        this.dirty=true;
+        group.spin+=(clamp((.65-wrist)*.4,.12)-spin)*rate;
       }
     }
     if(!gain && !spin) return s;

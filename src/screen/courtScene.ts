@@ -76,6 +76,12 @@ export interface AvatarRig {
   hand: Handedness;
   walkPhase: number;
   stepSpeed?: number;
+  cadence?: number;
+  lateral?: number;
+  forward?: number;
+  plant?: number;
+  contactRotation?: THREE.Quaternion;
+  follow?:number;
   contact?: Vec3;
   reach?: number;
   bend?: number;
@@ -192,7 +198,7 @@ export class CourtScene {
     try {localStorage.setItem('phonepadel.graphics',this.quality);} catch { /* session only */ }
     this.pendingScale=undefined;
     this.shakeStrength=0;
-    this.fastFrames=this.lateFrames=0;
+    this.fastHistory=this.fastFrames=this.lateFrames=0;
     this.smoothWindows=this.sampleSeconds=this.sampleFrames=this.slowFrames=0;
     this.renderScale=1;
     this.effectLevel=this.minimumLoad;
@@ -243,17 +249,27 @@ export class CourtScene {
   private ballMesh: THREE.Mesh;
   private shadowMesh: THREE.Mesh;
   private readonly footShadows=new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(1.32,.85).rotateX(-Math.PI/2),
+    new THREE.PlaneGeometry(.78,.64).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({map:shadowFalloff(),color:0x031525,
-      opacity:.32,transparent:true,depthWrite:false}),4);
+      opacity:.33,transparent:true,depthWrite:false}),8);
   private readonly footTransform=new THREE.Matrix4();
 
   private groundPlayers(first:Vec3,second:Vec3,partners?:readonly {pos:Vec3}[]){
     const shadows=this.footShadows;
-    shadows.count=this.mode==='wall_rally'?1:partners?4:2;
-    for(let i=0;i<shadows.count;i++){
+    shadows.count=this.mode==='wall_rally'?2:partners?8:4;
+    for(let i=0;i<shadows.count/2;i++){
       const p=i===0?first:i===1?second:partners![i-2]!.pos;
-      shadows.setMatrixAt(i,this.footTransform.makeTranslation(p.x,.014,p.z));
+      const rig=i===0?this.p1Avatar:i===1?this.p2Avatar:this.partners[i-2]!;
+      const jump=Math.max(0,rig.root.position.y);
+      for(let foot=0;foot<2;foot++){
+        const leg=foot===0?rig.leftLeg:rig.rightLeg;
+        const side=foot===0?1:-1;
+        const weight=(rig.plant??0)*side;
+        const scale=1-.6*jump+.12*weight;
+        const x=p.x+rig.facingZ*(side*.155+.68*Math.sin(leg.rotation.z));
+        const z=p.z-rig.facingZ*.7*Math.sin(leg.rotation.x);
+        shadows.setMatrixAt(2*i+foot,this.footTransform.makeScale(scale,1,scale).setPosition(x,.014,z));
+      }
     }
     shadows.instanceMatrix.needsUpdate=true;
   }
@@ -1180,13 +1196,14 @@ export class CourtScene {
       this.serveBoxHighlight.visible = false;
     }
 
-    this.groundPlayers(p1Pos,p2Pos,params.partners);
     this.showTurn(params.turnPosition);
     // Avatars (athletic ready stance, waist twist, ball-tracking head, 3-phase 10-shot animations!)
     const lookTarget = ballActive ? ballPos : null;
     params.partners?.forEach((p,i)=>this.updateAvatar(this.partners[i]!,p.pos,p.speed,p.vx,fxDt,lookTarget));
     this.updateAvatar(this.p1Avatar, p1Pos, p1Speed, params.p1VelX ?? 0, fxDt, lookTarget);
     this.updateAvatar(this.p2Avatar, p2Pos, p2Speed, params.p2VelX ?? 0, fxDt, lookTarget);
+
+    this.groundPlayers(p1Pos,p2Pos,params.partners);
 
     // Active arena animations (waves/boats/palms/Ferris wheel/DJ/crowd) — frozen cleanly on pause!
     if (!paused) {
@@ -1196,8 +1213,8 @@ export class CourtScene {
       }
       // Background animation uses absolute time. Keep the ball, avatars and
       // camera at display rate while limiting decorative CPU and GPU work.
-      const sceneryHz=this.effectLevel>=2 ? 20 : 30;
-      if(!ballActive || timeSec*1000-this.lastSceneryMs>=1000/sceneryHz-1) {
+      const sceneryHz=this.effectLevel>=2 ? 15 : 30;
+      if(timeSec*1000-this.lastSceneryMs>=1000/sceneryHz-1) {
         this.activeArena.update(timeSec);
         this.activeArena.updateCrowd(timeSec, this.crowdCheer);
         this.lastSceneryMs=timeSec*1000;
@@ -1392,8 +1409,17 @@ export class CourtScene {
     lookTarget: Vec3 | null,
   ): void {
     // Ease out the final recovery step without changing collision positions.
+    const cadence=rig.cadence ??= GAME_CONFIG.characters.find(c=>c.id===rig.characterId)?.speedMult ?? 1;
     const prior=rig.stepSpeed ?? 0;
-    speed=rig.stepSpeed=prior+(Math.min(8,speed)-prior)*(1-Math.exp(-dt*(speed>prior?24:10)));
+    const dz=pos.z-rig.root.position.z;
+    const turn=1-Math.exp(-dt*18);
+    const lateral=rig.lateral=(rig.lateral??0)*(1-turn)+turn*THREE.MathUtils.clamp(velX/Math.max(1,speed),-1,1)*rig.facingZ;
+    const forward=rig.forward=(rig.forward??0)*(1-turn)+turn*THREE.MathUtils.clamp(dz/Math.max(.001,dt*speed),-1,1)*rig.facingZ;
+    speed=rig.stepSpeed=prior+(Math.min(8,speed)-prior)*(1-Math.exp(-dt*(speed>prior?24:10*cadence)));
+    const intensity=Math.min(1,speed/3.2);
+    if(speed>.08) rig.walkPhase=(rig.walkPhase+dt*Math.min(18,speed*3.35)*cadence)%(2*Math.PI);
+    rig.plant=Math.cos(rig.walkPhase)*intensity;
+    const step=.52*Math.sin(rig.walkPhase)*intensity;
     rig.preview?.advance(dt,performance.now(),!!rig.contact || rig.swingTimer>0 || dt<=0);
     const contact=rig.contact;
     if(contact) {
@@ -1406,6 +1432,7 @@ export class CourtScene {
     }
     if (rig.articulated) {
       this.updateArticulatedAvatar(rig, rig.articulated, pos, speed, velX, dt, lookTarget);
+      this.alignContact(rig,dt);
       rig.contact=undefined;
       return;
     }
@@ -1427,8 +1454,7 @@ export class CourtScene {
 
     // 1. Legs & stride (always anchored cleanly to y = 0!)
     if (isMoving && dt > 0) {
-      rig.walkPhase += dt * Math.min(16, speed * 2.9);
-      const stride = Math.sin(rig.walkPhase) * Math.min(1,speed/3.2) * 0.52;
+      const stride = step*forward;
       rig.leftLeg.rotation.x = stride;
       rig.rightLeg.rotation.x = -stride;
       upperDropY = Math.abs(Math.cos(rig.walkPhase)) * 0.045 - 0.025;
@@ -1577,8 +1603,17 @@ export class CourtScene {
       }
     }
 
-    rig.leftLeg.rotation.z=.28*Math.max(0,reach);
-    rig.rightLeg.rotation.z=.28*Math.min(0,reach);
+    // A lateral shuffle plants one shoe while the other steps across the court.
+    rig.leftLeg.rotation.z=.28*Math.max(0,reach)-step*lateral*.68;
+    rig.rightLeg.rotation.z=.28*Math.min(0,reach)+step*lateral*.68;
+    if(rig.isGlb){
+      const sink=(leg:THREE.Object3D,side:number)=>
+        .93*Math.cos(leg.rotation.x)*Math.cos(leg.rotation.z)+.07*Math.max(0,-side*rig.plant!);
+      rig.leftLeg.position.y=sink(rig.leftLeg,1);
+      rig.rightLeg.position.y=sink(rig.rightLeg,-1);
+    }
+    targetUpperRz+=.044*rig.plant;
+    upperDropY-=.026*Math.abs(step)*cadence;
     targetUpperRz-=reach*.24;
     targetArmRz+=reach*.27;
     targetUpperRx+=load*.22;
@@ -1608,6 +1643,7 @@ export class CourtScene {
       rig.offArmPivot.rotation.z = lerpAngle(rig.offArmPivot.rotation.z, targetOffRz);
     }
 
+    this.alignContact(rig,dt);
     rig.contact=undefined;
     // Subtle live head tracking toward the ball!
     if (rig.head && lookTarget) {
@@ -1617,6 +1653,37 @@ export class CourtScene {
       const pitch = Math.max(-0.35, Math.min(0.25, -(lookTarget.y - 1.65) * 0.14));
       rig.head.rotation.y += (yaw - rig.head.rotation.y) * Math.min(1, dt * 8);
       rig.head.rotation.x += (pitch - rig.head.rotation.x) * Math.min(1, dt * 8);
+    }
+  }
+
+  private readonly blade=new THREE.Vector3();
+  private readonly goal=new THREE.Vector3();
+  private readonly correction=new THREE.Quaternion();
+  private readonly identity=new THREE.Quaternion();
+
+  // Rotate the shoulder in its parent's coordinates. Never translate the bat
+  // away from the hand or move the simulated ball to manufacture a contact.
+  private alignContact(rig:AvatarRig,dt:number) {
+    const shoulder=rig.articulated?.joints[rig.hand==='left'?'Shoulder_L':'Shoulder_R']??rig.armPivot;
+    const parent=shoulder.parent;
+    if(!parent || !rig.paddleGroup.parent)return;
+    if(rig.contact) {
+      const center=this.blade.set(0,rig.articulated ? -.25 : rig.isGlb ? .225 : 0,rig.isGlb ? 0 : rig.facingZ*.24);
+      rig.paddleGroup.localToWorld(center);
+      parent.worldToLocal(center).sub(shoulder.position);
+      const target=parent.worldToLocal(this.goal.copy(rig.contact)).sub(shoulder.position);
+      if(center.lengthSq()<.001 || target.lengthSq()<.001)return;
+      const q=rig.contactRotation??=new THREE.Quaternion();
+      q.setFromUnitVectors(center.normalize(),target.normalize());
+      const angle=q.angleTo(this.identity);
+      if(angle>1.55)q.slerp(this.identity,1-1.55/angle);
+      shoulder.quaternion.premultiply(q);
+      // Articulated joints reset to their bind pose each tick. Carry the
+      // correction through the follow-through. Other rigs lerp from this pose.
+      rig.follow=rig.articulated?1:0;
+    } else if(rig.follow && rig.contactRotation) {
+      rig.follow=Math.max(0,rig.follow-dt*8);
+      shoulder.quaternion.premultiply(this.correction.slerpQuaternions(this.identity,rig.contactRotation,rig.follow));
     }
   }
 
@@ -1647,11 +1714,10 @@ export class CourtScene {
     const load=Math.max(Math.abs(reach)*.7,rig.bend ?? 0);
     const isMoving = speed > 0.25;
     let jumpY = 0;
-    let stride = 0;
-    if (isMoving && dt > 0) {
-      rig.walkPhase += dt * Math.min(16, speed * 2.9);
-      stride = Math.sin(rig.walkPhase) * Math.min(1,speed/3.2) * 0.56;
-    }
+    const step=Math.sin(rig.walkPhase)*Math.min(1,speed/3.2)*.56;
+    const stride=step*(rig.forward??0);
+    const shuffle=step*(rig.lateral??0)*.64;
+    const plant=rig.plant??0;
 
     const leanZ = Math.max(-0.14, Math.min(0.14, -velX * 0.022 * (rig.facingZ === -1 ? -1 : 1)));
     const idleBob = Math.sin(performance.now() * 0.004) * 0.025;
@@ -1664,11 +1730,11 @@ export class CourtScene {
     const sweep = sideSign * handSign;
 
     // Athletic base posture
-    setJoint('Hip_L', stride-.2*load, 0, .32*Math.max(0,reach));
-    setJoint('Knee_L', Math.max(0, -stride) * 0.65+.38*load, 0, 0);
-    setJoint('Hip_R', -stride-.2*load, 0, .32*Math.min(0,reach));
-    setJoint('Knee_R', Math.max(0, stride) * 0.65+.38*load, 0, 0);
-    setJoint('Spine', isMoving ? 0.1 : 0.05 + idleBob, 0, leanZ);
+    setJoint('Hip_L', stride-.2*load, 0, .32*Math.max(0,reach)-shuffle);
+    setJoint('Knee_L', Math.max(0,-plant)*.37+.38*load, 0, 0);
+    setJoint('Hip_R', -stride-.2*load, 0, .32*Math.min(0,reach)+shuffle);
+    setJoint('Knee_R', Math.max(0,plant)*.37+.38*load, 0, 0);
+    setJoint('Spine', isMoving ? 0.1 : 0.05 + idleBob, 0, leanZ+.044*plant);
     const tilt=rig.preview?.tilt??0, lateral=rig.preview?.sweep??0, push=rig.preview?.push??0;
     setJoint(domSh, -.35+idleBob*.4-.34*push-.16*tilt, lateral*.22, handSign*.12+lateral*.39);
     setJoint(domEl, -.78-.28*tilt+.16*push, lateral*.26, handSign*tilt*.2);
@@ -1990,12 +2056,13 @@ export class CourtScene {
     }
   }
 
-  private readonly shadowIntervals=[32,49,66,100];
+  private readonly shadowIntervals=[32,49,82,116];
   private readonly burstScales=[1,.8,.55,.3];
   private renderScale=1;
   private effectLevel=0;
   private slowFrames=0;
   private fastFrames=0;
+  private fastHistory=0;
   private lateFrames=0;
   get qualityLabel() {
     const canvas=this.renderer.domElement;
@@ -2015,7 +2082,11 @@ export class CourtScene {
       this.pendingScale=undefined;
       this.resizeRenderer();
     }
-    if(!playing || seconds<=0 || seconds>.25 || document.hidden) return;
+    if(document.hidden || seconds>.25) {
+      this.fastHistory=this.fastFrames=this.lateFrames=this.sampleFrames=this.sampleSeconds=this.slowFrames=0;
+      return;
+    }
+    if(!playing || seconds<=0)return;
     this.sampleFrames++;
     this.sampleSeconds+=seconds;
     if(seconds>1/45) this.slowFrames++;
@@ -2026,7 +2097,8 @@ export class CourtScene {
     const uneven=this.slowFrames/this.sampleFrames>.1;
     // Require evidence of high refresh in this window. A steady 60 Hz
     // display must never be classified as missing every other frame.
-    const fastPanel=this.fastFrames>=24 && (this.quality==='Auto' || this.quality==='Performance' || this.quality==='2K');
+    this.fastHistory=this.fastFrames>=24?4:Math.max(0,(this.fastHistory??0)-1);
+    const fastPanel=this.fastHistory>0 && (this.quality==='Auto' || this.quality==='Performance' || this.quality==='2K');
     const late=fastPanel && this.lateFrames>.04*this.sampleFrames;
     this.fastFrames=this.lateFrames=0;
     this.sampleFrames=this.sampleSeconds=this.slowFrames=0;
@@ -2036,7 +2108,7 @@ export class CourtScene {
     this.smoothWindows=load<this.effectLevel || !load ? this.smoothWindows+1 : 0;
     if(target>this.effectLevel) this.effectLevel=target;
     else if(this.smoothWindows>=4 && this.effectLevel>target) this.effectLevel--;
-    const next=load>=2 ? Math.max(.7,this.renderScale-(late && this.quality==='Auto' ? .15 : .1))
+    const next=load>=2 ? Math.max(.7,this.renderScale-(late ? .15 : .1))
       : !load && this.smoothWindows>=6 ? Math.min(1,this.renderScale+.1) : this.renderScale;
     if(next===this.renderScale) {
       if(!load && this.smoothWindows>=4) this.pendingScale=undefined;

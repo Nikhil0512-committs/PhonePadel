@@ -1,5 +1,5 @@
 import type { Gear } from './progression.js';
-import type { CharacterId, CourtTheme, Difficulty, Handedness, PlayerSlot, ShotType, SwingSide, Vec3 } from './types.js';
+import type { CharacterId, CourtTheme, Difficulty, Handedness, PlayerSlot, ShotType, SwingSide, TimingLabel, Vec3 } from './types.js';
 import type { RulesState } from './rules.js';
 
 export const team = (seat: number): PlayerSlot => seat < 2 ? 1 : 2;
@@ -35,7 +35,7 @@ export interface Frame {
   notice: string;
   paused: boolean;
   cover: number;
-  hit: { sweet?:boolean; id: number; seat: number; shot: ShotType; side: SwingSide; pos: Vec3 } | null;
+  hit: { timing?:TimingLabel; power?:number; sweet?:boolean; id: number; seat: number; shot: ShotType; side: SwingSide; pos: Vec3 } | null;
   bounce: { id: number; pos: Vec3 } | null;
 }
 export interface Lobby extends Options {

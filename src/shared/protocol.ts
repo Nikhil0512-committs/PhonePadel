@@ -98,7 +98,7 @@ export interface StateMessage {
     host?:boolean; full?:boolean; ready?:boolean; busy?:boolean; seats?:string};
   myTeam?:PlayerSlot;
   energyPct?:number;
-  impact?:{id:number;shot:ShotType;sweet:boolean};
+  impact?:{power?:number;timing?:TimingLabel;id:number;shot:ShotType;sweet:boolean};
   doubles?: boolean;
   guestScreen?:boolean;
   myReady?:boolean;
@@ -894,8 +894,11 @@ export function validateIncomingMessage(
       if(isPlayerSlot(raw.myTeam))msg.myTeam=raw.myTeam;
       if(isNumInRange(raw.energyPct,0,100))msg.energyPct=raw.energyPct;
       const hit=raw.impact;
-      if(isRecord(hit)&&isNumInRange(hit.id,1,Number.MAX_SAFE_INTEGER)&&SHOT_TYPES.has(hit.shot as ShotType))
+      if(isRecord(hit)&&isNumInRange(hit.id,1,Number.MAX_SAFE_INTEGER)&&SHOT_TYPES.has(hit.shot as ShotType)) {
         msg.impact={id:hit.id,shot:hit.shot as ShotType,sweet:hit.sweet===true};
+        if(isNumInRange(hit.power,0,1))msg.impact.power=hit.power;
+        if(TIMING_LABELS.has(hit.timing as TimingLabel))msg.impact.timing=hit.timing as TimingLabel;
+      }
       if (raw.king === true) msg.king=true;
       if (typeof raw.competition==='string' && /^[A-Za-z0-9 –·/]+$/.test(raw.competition) && raw.competition.length<=48) msg.competition=raw.competition;
       if (isNumInRange(raw.xp, 0, Number.MAX_SAFE_INTEGER)) msg.xp = raw.xp;

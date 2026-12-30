@@ -1,3 +1,4 @@
+import {GripMonitor} from '../src/controller/paddleView';
 import {motionTime} from '../src/controller/motionClock';
 import {afterEach,expect,it,vi} from 'vitest';
 import {SwingDetector,generateSyntheticSwingTrace} from '../src/shared/swingDetector';
@@ -91,4 +92,28 @@ it('adapts to missed refreshes on fast panels without penalizing steady 60 Hz',(
     scene.trackFrameTime(1/60,true,false);
     expect(scene.renderScale).toBeCloseTo(highRate?.85:1);
   }
+});
+
+it('warns only for sustained, stationary grip drift and resets on motion or gaps',()=>{
+  const grip=new GripMonitor(),neutral={x:0,y:9.8,z:0},tilted={x:9.8,y:0,z:0};
+  for(let t=0;t<=3000;t+=50)expect(grip.update(t,neutral,tilted,false)).toBe(false);
+  for(let t=3050;t<=5200;t+=50)expect(grip.update(t,neutral,tilted,true)).toBe(false);
+  expect(grip.update(5300,neutral,tilted,true)).toBe(true);
+  expect(grip.update(5350,neutral,neutral,true)).toBe(false);
+  expect(grip.update(5400,neutral,tilted,true)).toBe(false);
+  expect(grip.update(8400,neutral,tilted,true)).toBe(false);
+});
+
+it('keeps a fast display target during a sustained drop and defers resizing until a break',()=>{
+  vi.stubGlobal('document',{hidden:false});
+  const scene=Object.assign(Object.create(CourtScene.prototype),{
+    quality:'Auto',sampleSeconds:0,sampleFrames:0,smoothWindows:0,slowFrames:0,
+    fastFrames:0,lateFrames:0,effectLevel:0,renderScale:1,resizeRenderer:vi.fn()
+  });
+  for(let i=0;i<148;i++)scene.trackFrameTime(1/144,true,true);
+  for(let i=0;i<75;i++)scene.trackFrameTime(1/72,true,true);
+  expect(scene.effectLevel).toBe(2);
+  expect(scene.resizeRenderer).not.toHaveBeenCalled();
+  scene.trackFrameTime(1/72,true,false);
+  expect(scene.renderScale).toBeCloseTo(.85);
 });

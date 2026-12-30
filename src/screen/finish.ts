@@ -20,7 +20,11 @@ export function courtGrain() {
     }
   }
   for(let i=0;i<noise.length;i++){
-    pixels.fill(255-Math.round(noise[i]!),4*i,4*i+3);
+    // Bake fine grit and faint parallel coating marks into the mip chain.
+    const row=Math.floor(i/n);
+    const brush=1.8*Math.sin(row*Math.PI/8)+1.2*Math.sin(row*Math.PI/32);
+    const grit=random()>.965?18:0;
+    pixels.fill(Math.min(255,Math.round(255-noise[i]!+brush-grit)),4*i,4*i+3);
     pixels[4*i+3]=255;
   }
   grain=new THREE.DataTexture(pixels,n,n);

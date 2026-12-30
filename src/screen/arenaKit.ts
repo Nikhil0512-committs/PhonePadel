@@ -412,7 +412,7 @@ export function buildArenaCourt(
   }
 
   const kitchenGroup = new THREE.Group();
-  const kitchenMat = std(o.kitchen, { roughness: 0.78 });
+  const kitchenMat = std(o.kitchen, { roughness: 0.78, map:courtGrain() });
   for (const s of [-1, 1]) {
     box(kitchenGroup, W - 0.08, 0.004, kitchen, kitchenMat, 0, 0.002, s * (kitchen / 2), false);
   }
