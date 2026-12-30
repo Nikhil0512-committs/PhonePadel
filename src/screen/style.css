@@ -1078,21 +1078,6 @@ body,
   color: var(--muted);
 }
 
-.motion-diagram {
-  background: rgba(4, 18, 28, 0.88);
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
-  border-radius: 16px;
-  padding: 8px 10px 6px;
-}
-
-.motion-tag {
-  text-align: center;
-  font-size: 0.82rem;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  margin-top: 2px;
-}
-
 .tut-meta-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1198,117 +1183,6 @@ body,
 }
 
 /* Animated Phone Paddle SVG Keyframes */
-.phone-paddle {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.impact-pulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: impactFlash 1.9s ease-in-out infinite;
-}
-
-@keyframes impactFlash {
-  0%, 38%, 100% { transform: scale(0.5); opacity: 0; }
-  50% { transform: scale(1.1); opacity: 0.95; }
-  68% { transform: scale(1.9); opacity: 0; }
-}
-
-.motion-serve { animation: animServe 2.1s ease-in-out infinite; }
-@keyframes animServe {
-  0% { transform: translate(44px, 90px) rotate(12deg); opacity: 0.3; }
-  18% { opacity: 1; }
-  55% { transform: translate(122px, 76px) rotate(-18deg); }
-  88% { transform: translate(180px, 38px) rotate(-32deg); opacity: 1; }
-  100% { transform: translate(186px, 34px) rotate(-32deg); opacity: 0; }
-}
-
-.motion-sweep { animation: animSweep 2.1s ease-in-out infinite; }
-@keyframes animSweep {
-  0% { transform: translate(200px, 66px) rotate(22deg); }
-  50% { transform: translate(40px, 64px) rotate(-22deg); }
-  100% { transform: translate(200px, 66px) rotate(22deg); }
-}
-
-.motion-dink { animation: animDink 2.2s ease-in-out infinite; }
-@keyframes animDink {
-  0% { transform: translate(68px, 84px) rotate(14deg); }
-  55% { transform: translate(154px, 58px) rotate(-14deg); }
-  100% { transform: translate(68px, 84px) rotate(14deg); }
-}
-
-.motion-drop { animation: animDrop 2.2s ease-in-out infinite; }
-@keyframes animDrop {
-  0% { transform: translate(48px, 88px) rotate(18deg); }
-  50% { transform: translate(124px, 52px) rotate(-8deg); }
-  88% { transform: translate(184px, 48px) rotate(-20deg); }
-  100% { transform: translate(48px, 88px) rotate(18deg); }
-}
-
-.motion-drive { animation: animDrive 1.6s cubic-bezier(0.25, 0.85, 0.35, 1) infinite; }
-@keyframes animDrive {
-  0% { transform: translate(42px, 62px) rotate(8deg); }
-  55% { transform: translate(194px, 60px) rotate(-12deg); }
-  100% { transform: translate(194px, 60px) rotate(-12deg); opacity: 0.2; }
-}
-
-.motion-topspin { animation: animTopspin 1.5s cubic-bezier(0.2, 0.9, 0.3, 1) infinite; }
-@keyframes animTopspin {
-  0% { transform: translate(46px, 94px) rotate(28deg); }
-  55% { transform: translate(122px, 66px) rotate(-10deg); }
-  85% { transform: translate(180px, 24px) rotate(-42deg); }
-  100% { transform: translate(184px, 22px) rotate(-42deg); opacity: 0.2; }
-}
-
-.motion-slice { animation: animSlice 1.75s ease-in-out infinite; }
-@keyframes animSlice {
-  0% { transform: translate(48px, 28px) rotate(-32deg); }
-  65% { transform: translate(186px, 86px) rotate(28deg); }
-  100% { transform: translate(186px, 86px) rotate(28deg); opacity: 0.2; }
-}
-
-.motion-volley { animation: animVolley 1.4s ease-out infinite; }
-@keyframes animVolley {
-  0% { transform: translate(74px, 60px) rotate(4deg); }
-  38% { transform: translate(162px, 56px) rotate(-6deg); }
-  100% { transform: translate(74px, 60px) rotate(4deg); }
-}
-
-.motion-lob { animation: animLob 2.1s ease-in-out infinite; }
-@keyframes animLob {
-  0% { transform: translate(48px, 96px) rotate(30deg); }
-  70% { transform: translate(174px, 16px) rotate(-40deg); }
-  100% { transform: translate(174px, 16px) rotate(-40deg); opacity: 0.25; }
-}
-
-.motion-bandeja { animation: animBandeja 1.85s ease-in-out infinite; }
-@keyframes animBandeja {
-  0% { transform: translate(64px, 20px) rotate(-34deg); }
-  65% { transform: translate(190px, 64px) rotate(24deg); }
-  100% { transform: translate(190px, 64px) rotate(24deg); opacity: 0.2; }
-}
-
-.motion-smash { animation: animSmash 1.35s cubic-bezier(0.35, 0, 0.2, 1) infinite; }
-@keyframes animSmash {
-  0% { transform: translate(74px, 16px) rotate(-45deg); }
-  45% { transform: translate(180px, 92px) rotate(48deg); }
-  100% { transform: translate(180px, 92px) rotate(48deg); opacity: 0.2; }
-}
-
-.motion-two-bounce { animation: animVolley 2.4s ease-in-out infinite; opacity: 0.85; }
-.two-bounce-ball {
-  animation: animTwoBounceBall 2.4s linear infinite;
-}
-@keyframes animTwoBounceBall {
-  0% { transform: translate(26px, 80px); }
-  25% { transform: translate(68px, 24px); }
-  50% { transform: translate(112px, 88px); }
-  68% { transform: translate(140px, 52px); }
-  82% { transform: translate(166px, 86px); }
-  100% { transform: translate(214px, 34px); }
-}
-
 .account-gate {
   position: fixed; inset: 0; display: grid; place-items: center; overflow: auto;
   background: radial-gradient(ellipse at 20% 10%, #145672, #071c29 75%);
@@ -1735,3 +1609,24 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
   .score-meta .serve-side-pill.clutch,.duo-rally.clutch{animation:clutchGlow 1.6s ease-in-out infinite alternate}
   @keyframes clutchGlow{to{box-shadow:0 0 16px #ffb33177,inset 0 0 0 1px #ffdc91}}
 }
+
+.screen-hub{background:radial-gradient(ellipse at top right,#174355,#0a2130 62%);border-color:#85e5d337}
+.screen-hub header strong{display:flex;gap:12px;align-items:center}
+.screen-hub header strong::before{content:'';width:29px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 30%,#0a2932 10%,transparent 12%),radial-gradient(circle at 66% 36%,#0a2932 10%,transparent 12%),radial-gradient(circle at 46% 70%,#0a2932 10%,transparent 12%),#cffa72}
+.screen-hub nav :is(button,.chip-btn){font-size:clamp(13px,1.15vw,17px);border:1px solid #ffffff25;border-radius:12px;background:#ffffff08;padding:10px 14px}
+.screen-hub nav button:hover{background:#265363}
+.screen-hub header{gap:14px}
+.pairing-state{display:inline-flex;align-items:center;gap:9px}
+.pairing-state:before{content:'';width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 12px #48e8b8a8}
+.screen-hub .display-code{background:#061b2c80;border:1px solid #ffffff20;padding:clamp(14px,2.8vh,32px);border-radius:26px}
+.screen-hub .display-code img{width:min(32vh,100%,320px)}
+.screen-hub .display-code .room-code-big{margin:10px 0 0;letter-spacing:.19em;padding-left:.19em;color:#80f9d4}
+.pair-steps{list-style:none;display:flex;gap:18px;padding:0;margin:28px 0 0;counter-reset:step;color:#a0bdcc;flex-wrap:wrap}
+.pair-steps li{display:flex;align-items:center;gap:7px;font-weight:650;font-size:clamp(13px,1.1vw,17px)}
+.pair-steps li:before{counter-increment:step;content:counter(step);background:#ffffff12;border-radius:50%;width:26px;line-height:26px;text-align:center}
+.pair-steps .now:before,.pair-steps .done:before{background:#5bf6c6;color:#062437}
+.pair-steps .done:before{content:'✓'}
+.screen-hub .screen-selection{border-top:1px solid #ffffff20;padding-top:18px;gap:16px}
+.screen-hub .screen-selection img{width:clamp(58px,10vh,92px)}
+.screen-hub .venue-shot{border:1px solid #ffffff30}
+@media(max-height:620px){.screen-hub header{padding-bottom:10px}.screen-hub .screen-pair{padding-top:15px}.pair-steps{margin-top:10px}.screen-hub .screen-selection{margin-top:8px;padding-top:8px}}

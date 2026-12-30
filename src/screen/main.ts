@@ -12,6 +12,7 @@ import { AvatarTrack, PacketTiming, SnapshotClock, ballAtFrame } from './playbac
 import { defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
+import '../ui/shotMotion.css';
 import { requestExit, syncExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
@@ -2406,7 +2407,7 @@ export class PhonePadelScreenApp {
     if (enable) {
       this.prepareTutorialPracticeFeed();
     } else {
-      this.tutorialFeedbackText = 'Live 3D Demo looping — watch the arc & bounce!';
+      this.tutorialFeedbackText = 'Watch the demo, then tap Try it on your phone.';
       this.tutorialFeedbackKind = 'info';
       this.setupTutorialDemo();
     }
@@ -2741,7 +2742,7 @@ export class PhonePadelScreenApp {
 
     if (!v.acceptedShots.includes(pending.shotType)) {
       this.setTutorialFeedback(
-        `Got ${pending.shotType.toUpperCase()} (${pwrPct}%) — try ${lesson.angleLabel} (or pill/key ${lesson.keyHint})!`,
+        `Got ${pending.shotType.toUpperCase()} (${pwrPct}%) — try ${lesson.angleLabel}!`,
         'warn',
       );
       this.sendFeedback(1, 'miss', pending.shotType, pending.timingLabel, `Got ${pending.shotType}`);
@@ -4421,9 +4422,9 @@ export class PhonePadelScreenApp {
                 <div class="tut-power-track"><div class="tut-power-fill" style="width:${Math.round(lesson.powerLevel * 100)}%;background:${lesson.color}"></div></div>
               </div>
               <div class="tut-meta-box">
-                <span class="section-label" style="font-size:0.7rem">Motion / Key</span>
+                <span class="section-label" style="font-size:0.7rem">Swing path</span>
                 <strong>${lesson.angleLabel}</strong>
-                <div style="font-size:0.74rem;color:#9ac0d6;margin-top:3px">${lesson.keyHint}</div>
+
               </div>
             </div>
 
@@ -4431,7 +4432,7 @@ export class PhonePadelScreenApp {
               ${
                 this.tutorialFeedbackText ||
                 (this.tutorialPracticing
-                  ? 'Practice active — swing your phone or press Space / shortcut!'
+                  ? 'Your turn · Follow the cue on your phone.'
                   : 'Live 3D Demo looping — watch the arc & bounce!')
               }
             </div>
@@ -4459,13 +4460,14 @@ export class PhonePadelScreenApp {
             <button class="chip-btn" data-customize>Customize</button>${ruleButton}
           </nav></header>
           <div class="screen-pair">
-            <div><span class="section-label">${ready?'Paddle ready':linked?'Phone connected':'Your phone is your paddle'}</span>
+            <div><span class="section-label pairing-state">${ready?'Paddle ready':linked?'Phone connected':'Your phone is your paddle'}</span>
             <h1>${ready?title:linked?'Set up your grip':'Scan to play'}</h1>
-            <p>${ready?'Choose your game on your phone, then tap Start.':linked?'Allow motion on your phone and hold it steady, or choose tap controls.':'Scan the QR code with your camera. Open the link and tap Connect.'}</p>
+            <p>${ready?'Set up the match on your phone. Watch the ball here and swing to hit.':linked?'Enable motion on your phone. Hold it still while you calibrate your grip.':'Open your phone camera and scan the code. Follow the link to pair your paddle.'}</p>
             ${ready?`<div class="screen-selection"><img src="${imageUrl('/portraits/'+hero.id+'.webp')}" alt=""><div><strong>${hero.name}</strong>
             <p>${this.mode==='match'?this.difficulty+' · ':''}${this.mode==='wall_rally'?'Practice':'To '+this.targetScore}</p></div></div>`:
             `<small>Or open ${location.host}/controller and enter the code.</small>`}
             ${this.mode==='online_1v1'?`<p>Match ${this.isOnlineGuest?this.onlineHostCode:this.roomCode} · ${this.isOnlineGuest?this.guestLocalReady?'Ready':'Guest':this.guestReady?'Friend ready':this.guestConnected?'Friend connected':'Waiting for friend'}</p>`:''}
+            ${ready?'':`<ol class="pair-steps"><li class="${linked?'done':'now'}">Connect</li><li class="${linked?'now':''}">Enable motion</li><li>Play</li></ol>`}
             <small data-pair-error></small>
             </div>
             ${ready?`<aside class="venue-shot">

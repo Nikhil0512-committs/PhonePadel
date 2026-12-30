@@ -46,7 +46,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'auto',
     summary:
       'The serve AND the return must each bounce once before anyone hits a volley. No volleying while standing in the turquoise kitchen zone!',
-    phoneCue: 'WAIT for the ball to bounce first, then hit cleanly in bounds!',
+    phoneCue: 'Let the serve and return bounce. Then swing forward.',
     powerLabel: 'Medium (30–85%)',
     powerLevel: 0.55,
     angleLabel: 'Hit after bounce',
@@ -75,7 +75,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'auto',
     summary:
       'Stand behind the baseline and swing upward gently into the glowing diagonal box. The serve must land past the kitchen line (kitchen line = short!).',
-    phoneCue: 'Gentle upward swing forward · Must land diagonally past kitchen!',
+    phoneCue: 'Start below your waist and lift forward toward the diagonal box.',
     powerLabel: 'Medium (35–85%)',
     powerLevel: 0.55,
     angleLabel: 'Upward lift ↗',
@@ -102,7 +102,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'auto',
     summary:
       'Sweep across your body right→left for Forehand, left→right for Backhand. Swing slightly early for cross-court, late for down-the-line, or tilt paddle face.',
-    phoneCue: 'Sweep cleanly after the bounce to send the ball in bounds!',
+    phoneCue: 'Sweep toward the side you want to hit. Try both directions.',
     powerLabel: 'Medium (35–88%)',
     powerLevel: 0.6,
     angleLabel: 'Side sweep ↔',
@@ -130,7 +130,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'dink',
     summary:
       'A gentle, soft touch from near the kitchen line that barely clears the net and drops softly into the opponent’s kitchen to stop their attack.',
-    phoneCue: 'VERY soft short scoop upward — keep power under 45%!',
+    phoneCue: 'Near the kitchen, use a short, gentle lift after the bounce.',
     powerLabel: 'Soft (15–44%)',
     powerLevel: 0.3,
     angleLabel: 'Soft lift ↗',
@@ -159,7 +159,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'drop',
     summary:
       'Hit softly from the baseline with a smooth rainbow arc so the ball dies right inside the opponent’s kitchen, letting you safely move to the net.',
-    phoneCue: 'Soft calm upward push from back — under 48% power!',
+    phoneCue: 'From the back, push softly upward so the ball drops just over the net.',
     powerLabel: 'Soft (18–46%)',
     powerLevel: 0.36,
     angleLabel: 'High soft arc ⌒',
@@ -189,7 +189,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'drive',
     summary:
       'Your bread-and-butter penetrating groundstroke. Faster, flatter, and deeper as you swing stronger — keep the wrist level and drive straight through!',
-    phoneCue: 'Smooth level forward swing (45–90% power)',
+    phoneCue: 'Swing level through the ball with a firm, smooth finish.',
     powerLabel: 'Medium–Fast (45–90%)',
     powerLevel: 0.7,
     angleLabel: 'Level forward →',
@@ -217,7 +217,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'topspin',
     summary:
       'Brush sharply from low to high! Clears the net with extra safety, then dips dramatically down inside the baseline and kicks forward & higher after bouncing.',
-    phoneCue: 'Whip LOW → HIGH fast (or keep TOPSPIN pill selected)',
+    phoneCue: 'Brush quickly from low to high while driving forward.',
     powerLabel: 'Fast (48–95%)',
     powerLevel: 0.76,
     angleLabel: 'Low → High whip ⤴',
@@ -244,7 +244,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'slice',
     summary:
       'Chop diagonally high-to-low under the ball. It floats flat, curves gently sideways, and stays super low & checks on bounce — tough to attack!',
-    phoneCue: 'HIGH → LOW chop (or keep SLICE pill selected)',
+    phoneCue: 'Brush down and forward with a smooth, controlled stroke.',
     powerLabel: 'Medium (35–82%)',
     powerLevel: 0.58,
     angleLabel: 'High → Low chop ↘',
@@ -271,7 +271,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'volley',
     summary:
       'After the two-bounce rule is satisfied, step right behind the kitchen line and punch balls out of the air before they bounce! Never step onto the kitchen line.',
-    phoneCue: 'Punch IN THE AIR before bounce (behind kitchen line!)',
+    phoneCue: 'Stay behind the kitchen line. Punch forward before the bounce.',
     powerLabel: 'Firm (38–90%)',
     powerLevel: 0.66,
     angleLabel: 'Crisp short punch →',
@@ -300,7 +300,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'lob',
     summary:
       'When your opponent crowds the net, lift the ball high over their head into the deep backcourt to reset the rally and steal the net!',
-    phoneCue: 'Swing smoothly UPWARD (or keep LOB pill selected)',
+    phoneCue: 'Lift steeply with medium speed to send the ball high and deep.',
     powerLabel: 'Medium (40–82%)',
     powerLevel: 0.64,
     angleLabel: 'High upward ↑',
@@ -327,7 +327,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'bandeja',
     summary:
       'The signature padel overhead slice! On a medium-high lob, slice smoothly overhead into the deep corner so it skids low without giving an easy counter-attack.',
-    phoneCue: 'Controlled overhead chop (42–75% power, high ball)',
+    phoneCue: 'On a high ball, cut down at an angle with a controlled swing.',
     powerLabel: 'Controlled (42–75%)',
     powerLevel: 0.6,
     angleLabel: 'Side overhead chop ↘',
@@ -355,7 +355,7 @@ export const TUTORIAL_LESSONS: TutorialLessonSpec[] = [
     shotHint: 'smash',
     summary:
       'When your opponent pops a ball high and short, attack! Snap downward hard overhead for a blistering put-away with booming audio and camera punch.',
-    phoneCue: 'HARD downward overhead slam (62%+ power, high ball!)',
+    phoneCue: 'Meet a high ball with a quick downward stroke. Keep your grip secure.',
     powerLabel: 'Explosive (62–100%)',
     powerLevel: 0.92,
     angleLabel: 'Downward slam ⤵',

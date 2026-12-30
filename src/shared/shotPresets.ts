@@ -1,6 +1,6 @@
 import type { ShotHint } from './types.js';
 
-// Touch and keyboard controls emulate the same stroke for each explicit shot.
+// Keyboard shortcuts emulate explicit shots. Phone strokes use automatic classification.
 export const shotPresets: Record<ShotHint, { power: number; lift: number }> = {
   auto: { power: 0.64, lift: 0.14 },
   drive: { power: 0.64, lift: 0.14 },

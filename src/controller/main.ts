@@ -12,7 +12,8 @@ import { requestExit, syncExit, confirmingExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
 import { mastery, unlockXP } from '../shared/progression.js';
-import { powerDrive, shotPresets } from '../shared/shotPresets.js';
+import { bindStrokePad, touchStroke } from './touchStroke.js';
+import { bindGuide, lessonCard, paddleIcon } from './learn.js';
 import './style.css';
 import { GAME_CONFIG } from '../shared/config.js';
 import {
@@ -46,7 +47,6 @@ import type {
   MovementMode,
   PlatformKind,
   PlayerSlot,
-  ShotHint,
   SwingEvent,
 } from '../shared/types.js';
 import { SensorDebugView } from './debugView.js';
@@ -150,8 +150,6 @@ class ControllerApp {
   private touchOnly = false;
   private showMotionOptions = false;
   private showMatchOptions = false;
-  private touchShot: ShotHint | 'power' = 'auto';
-  private touchAim = 0;
   private touchHand?: 'left'|'right';
   private fallbackSeq = 9000;
   private responseMode:ResponseMode='balanced';
@@ -571,7 +569,7 @@ class ControllerApp {
     if (!window.isSecureContext) {
       this.motionStatus = 'insecure';
       this.motionHelp =
-        'Open the game over HTTPS to swing, or use tap controls.';
+        'Open the game over HTTPS to swing, or use the touch pad.';
       this.render();
       return;
     }
@@ -579,7 +577,7 @@ class ControllerApp {
     if (typeof DeviceMotionEvent === 'undefined') {
       this.motionStatus = 'unsupported';
       this.motionHelp =
-        'Motion is unavailable in this browser. Use tap controls instead.';
+        'Motion is unavailable in this browser. Use the touch pad instead.';
       this.render();
       return;
     }
@@ -707,7 +705,8 @@ class ControllerApp {
         this.gameState?.phase==='match' && this.gameState.rallyCount>0
         ? this.swingProfile.apply(raw,this.detector.getCalibration()) : raw;
       // Get the swing onto the wire before debug logging, meters and feedback.
-      if (swing && this.step === 'ready' && this.joined && !this.toolsOpen) {
+      if (swing && this.step === 'ready' && this.joined && !this.toolsOpen &&
+          (state?.phase==='match' || state?.phase==='wall_rally' || state?.phase==='tutorial' || state?.phase==='test_lab')) {
         const message=swingEventToMessage({ ...swing, shotHint: 'auto', source: 'sensor' });
         // Include browser queue delay in the existing contact compensation.
         message.emitTime=performance.now();
@@ -1005,7 +1004,7 @@ class ControllerApp {
     }
   }
 
-  private triggerFallbackSwing(): void {
+  private triggerFallbackSwing(stroke=touchStroke()): void {
     this.fallbackSeq += 1;
     const now = performance.now();
     const swing: SwingEvent = {
@@ -1013,14 +1012,11 @@ class ControllerApp {
       time: now,
       strikeTime: now,
       emitTime: now,
-      ...(this.touchShot === 'power' ? powerDrive : shotPresets[this.touchShot]),
-      side: this.touchAim < 0 ? 'backhand' : 'forehand',
-      aimX: this.touchAim,
-      faceAngle: this.touchAim,
+      ...stroke,
       faceYaw: 0,
       spinIntent: 0,
       aimConfidence: 1,
-      shotHint: this.touchShot === 'power' ? 'drive' : this.touchShot,
+      shotHint: 'auto',
       source: 'touch',
     };
     this.debugView.recordSwingDetected(swing);
@@ -1078,7 +1074,7 @@ class ControllerApp {
     if(this.step!=='ready') this.toolsOpen=false;
     this.debugView.root.hidden=this.step!=='ready';
     if(this.debugView.root.parentElement!==this.appEl) this.appEl.append(this.debugView.root);
-    this.mainCardEl.classList.remove('playing','remote','menu-view');
+    this.mainCardEl.classList.remove('playing','remote','menu-view','learning');
     this.renderTopbar();
     if (this.activeMoveDir !== 0) {
       this.activeMovePointerId = null;
@@ -1151,12 +1147,16 @@ class ControllerApp {
   private renderMotion(): void {
     const showAlert = this.motionStatus === 'denied' || this.motionStatus === 'insecure' || this.motionStatus === 'unsupported';
     this.mainCardEl.innerHTML = `
-      <h1>Allow motion to swing</h1>
-      <p class="muted">Connected as <strong>Player ${this.playerNumber ?? '?'}</strong> in room <strong>${this.roomCode}</strong>. Tap below to turn your phone into a paddle.</p>
+      <div class="motion-welcome">
+        <span>Room ${this.roomCode} · Player ${this.playerNumber}</span>
+        ${paddleIcon}
+        <h1>Play with your swing</h1>
+        <p>Hold your phone firmly like a paddle. A gentle lift drops the ball short. A level swing drives it deep.</p>
+      </div>
       ${showAlert ? `<div class="alert">${this.motionHelp}</div>` : ''}
       ${this.platform === 'android' ? `<div class="alert info">Android Chrome detected — keep the screen awake and hold steady during calibration.</div>` : ''}
       <button type="button" class="btn btn-primary" id="enable-motion">${this.calibrated?'Enable motion · Use saved calibration':'Enable Motion'}</button>
-      <button type="button" class="btn btn-outline btn-sm" id="skip-motion">Use tap controls instead</button>
+      <button type="button" class="btn btn-outline btn-sm" id="skip-motion">Use the touch pad instead</button>
     `;
     this.mainCardEl.querySelector('#enable-motion')?.addEventListener('click', () => {
       void this.enableMotionSensors();
@@ -1186,7 +1186,7 @@ class ControllerApp {
         <button type="button" class="btn btn-primary" id="cal-next">Calibrate my grip · 2s</button>
         <button type="button" class="btn btn-outline btn-sm" id="cal-advanced">Fine-tune direction · 6 swings</button>
         <button type="button" class="btn btn-outline btn-sm" id="cal-skip">Use standard grip</button>
-        <button type="button" class="btn btn-outline btn-sm" id="cal-touch">Use tap controls instead</button>
+        <button type="button" class="btn btn-outline btn-sm" id="cal-touch">Use the touch pad instead</button>
       `;
       this.mainCardEl.querySelector('#hand-left')?.addEventListener('click', () => {
         this.hand = 'left';
@@ -1374,7 +1374,7 @@ class ControllerApp {
         </div></details>
       <div class="launch"><button class="btn btn-primary" id="start-btn" ${!st || (online&&!guest&&!st.rivalReady)?'disabled':''}>
        ${mode==='wall_rally'?'Start practice':!online?'Start match':guest?st?.myReady?'Cancel ready':'Mark ready':st?.rivalReady?'Start 1v1':'Waiting for friend'}</button></div>
-      ${online?'':`<div class="pick-row practice-links"><button class="btn btn-outline" id="tut-start-btn">Tutorial</button><button class="btn btn-outline" id="lab-start-btn">Shot lab</button></div>`}
+      ${online?'':`<div class="pick-row practice-links"><button class="btn btn-outline" id="tut-start-btn">Learn shots →</button><button class="btn btn-outline" id="lab-start-btn">Shot lab</button></div>`}
       </section>`:'';
     const labControls =
       phase === 'test_lab'
@@ -1390,15 +1390,15 @@ class ControllerApp {
         `
         : '';
 
+    const motion = this.motionStatus === 'active' && !this.touchOnly;
     const tutorialControls =
       phase === 'tutorial' && st?.tutorial
         ? `
           <div class="tut-phone-card">
-            <strong>Lesson ${st.tutorial.index + 1}/${st.tutorial.total}: ${st.tutorial.title} ${st.tutorial.completed ? '✓' : ''}</strong>
-            <p>${st.tutorial.phoneCue}</p>
+            ${lessonCard(st.tutorial.index,motion,st.tutorial.completed)}
             <div class="btn-row-3">
               <button type="button" class="btn btn-outline btn-sm" id="tut-prev-btn">← Prev</button>
-              <button type="button" class="btn ${st.tutorial.practicing ? 'btn-sun' : 'btn-primary'} btn-sm" id="tut-try-btn">${st.tutorial.practicing ? 'Demo' : 'Try It!'}</button>
+              <button type="button" class="btn ${st.tutorial.practicing ? 'btn-sun' : 'btn-primary'} btn-sm" id="tut-try-btn">${st.tutorial.practicing ? 'Demo' : 'Try it'}</button>
               <button type="button" class="btn btn-outline btn-sm" id="tut-next-btn">${st.tutorial.index===st.tutorial.total-1?"Play":"Next →"}</button>
             </div>
             <button type="button" class="btn btn-outline btn-sm" id="quit-btn">Exit Tutorial</button>
@@ -1406,6 +1406,7 @@ class ControllerApp {
         `
         : '';
 
+    const motionLabel=this.touchOnly?'Use motion':'Recalibrate';
     const pauseControls =
       phase === 'paused' && st?.doubles ? '<button class="btn btn-primary" id="resume-btn">Resume</button>' : phase === 'paused'
         ? `
@@ -1417,7 +1418,7 @@ class ControllerApp {
           }
           <div class="btn-row">
             <button type="button" class="btn btn-primary" id="resume-btn">Resume</button>
-            <button type="button" class="btn btn-outline" id="recal-btn">Recalibrate</button>
+            <button type="button" class="btn btn-outline" id="recal-btn">${motionLabel}</button>
           </div>
           <div class="btn-row">
             ${mode==='online_1v1'?'':'<button type="button" class="btn btn-sun btn-sm" id="restart-btn">Restart</button>'}
@@ -1442,14 +1443,13 @@ class ControllerApp {
           <div class="btn-row">
             <button type="button" class="btn btn-outline btn-sm" id="pause-btn">Pause</button>
             <button type="button" class="btn btn-danger btn-sm" id="quit-btn">Exit</button>
-            <button type="button" class="btn btn-outline btn-sm" id="recal-btn">Recalibrate</button>
+            <button type="button" class="btn btn-outline btn-sm" id="recal-btn">${motionLabel}</button>
           </div>
         `
         : `
-          <button type="button" class="btn btn-outline btn-sm" id="recal-btn">Recalibrate</button>
+          <button type="button" class="btn btn-outline btn-sm" id="recal-btn">${motionLabel}</button>
         `;
 
-    const motion = this.motionStatus === 'active' && !this.touchOnly;
     const actionArea = showRocker
       ? `
         <div class="rocker-pad" id="rocker-pad">
@@ -1459,7 +1459,7 @@ class ControllerApp {
             <span class="rocker-sub">Hold top half · Left/Right is automatic</span>
           </button>
           ${motion ? '<div class="rocker-center-swing" style="text-align:center">SWING YOUR PHONE</div>' :
-            '<button type="button" class="rocker-center-swing" id="tap-swing">TAP TO SWING</button>'}
+            '<button type="button" class="rocker-center-swing" id="tap-swing">TAP OR SWIPE</button>'}
           <button type="button" class="rocker-zone ${this.activeMoveDir === 1 ? 'active' : ''}" id="move-back">
             <span class="rocker-arrow">▼</span>
             <span class="rocker-title">BACK · DEFEND</span>
@@ -1469,17 +1469,17 @@ class ControllerApp {
       `
       : `
         <button type="button" class="swing-pad" ${motion ? 'disabled' : 'id="tap-swing"'}>
-          <span>${motion ? 'Swing to hit' : 'Tap to swing'}</span>
-          <span class="sub">${motion ? 'Watch the ball on the big screen' : 'Choose a shot and aim below'}</span>
+          ${paddleIcon}
+          <span>${motion ? 'Swing to hit' : 'Tap or swipe'}</span>
+          <span class="sub">${motion ? 'Eyes on the court. Swing as the ball arrives.' : 'Tap to drive · Swipe up or down for lift or slice'}</span>
+          ${motion?'':'<span class="aim-guide">← Release where you want to aim →</span>'}
         </button>
       `;
 
-    const shots = Object.keys(shotPresets) as ShotHint[];
     this.mainCardEl.classList.add(inPlay ? 'playing' : 'remote');
     const grip=motion ? this.hand : this.touchHand ?? this.hand;
     this.mainCardEl.dataset.hand=grip;
     const fuel=Math.round(st?.energyPct ?? 100);
-    const choices=['power', ...shots];
     this.mainCardEl.innerHTML = `
       <div class="score-strip">
         <div>
@@ -1513,15 +1513,15 @@ class ControllerApp {
         <span class="fuel-title">Energy</span><meter aria-label="Energy" min="0" max="100" low="28" high="55" optimum="100" value="${fuel}"></meter>
         <strong id="fuel-label">${fuel}%</strong>
       </div>`:''}
-      ${inPlay || phase==='tutorial' || phase==='test_lab' ? actionArea : ''}
-      ${!motion && (inPlay || phase==='tutorial' || phase==='test_lab') ? `<div class="touch-grid">
-        ${choices.map(shot=>`<button type="button" data-shot="${shot}" aria-pressed="${this.touchShot===shot}">${shot}</button>`).join('')}
-        <div class="aim-row">${['↖ Left','↑ Center','↗ Right'].map((name,i)=>`<button type="button" data-aim="${i-1}" aria-pressed="${this.touchAim===i-1}">${name}</button>`).join('')}</div>
-      </div>`:''}
+      ${inPlay || phase==='test_lab' || (phase==='tutorial' && st?.tutorial?.practicing && !motion) ? actionArea : ''}
       <dialog class="paddle-settings">
       <button class="btn btn-primary" id="close-tools">Done</button>
       ${this.motionStatus === 'active' ? `<button type="button" id="switch-input" class="btn btn-outline btn-sm">${motion ? 'Use touch controls' : 'Use phone motion'}</button>` : ''}
       ${!motion ? `<button class="btn btn-outline btn-sm" id="mirror-pad">Switch to ${grip==='right'?'left':'right'}-hand layout</button>` : ''}
+      <details class="stroke-guide"><summary>Learn shots</summary>
+        <div class="guide-page" aria-live="polite"></div>
+        <div class="btn-row"><button class="btn btn-sm guide-prev">Previous</button><button class="btn btn-sm guide-next">Next</button></div>
+      </details>
       ${!inPlay ? ruleButton : ''}
       <fieldset class="response-picker"><legend>Motion response</legend>
         ${(['relaxed','balanced','competitive'] as const).map(mode=>
@@ -1532,7 +1532,7 @@ class ControllerApp {
       </fieldset>
       ${this.haptics.panel()}
       <details class="motion-options" ${this.showMotionOptions ? 'open' : ''}>
-        <summary>Motion, sensitivity &amp; shot guide</summary>
+        <summary>Sensor settings</summary>
       <div class="live-meter-box">
         <div class="live-meter-row">
           <span>Accel</span>
@@ -1555,15 +1555,6 @@ class ControllerApp {
           .join('')}
       </div>
 
-      <div class="motion-cheat">
-        <div class="cheat-chip"><span>Short forward push</span><strong>Dink / Drop</strong></div>
-        <div class="cheat-chip"><span>→ Level</span><strong>Drive / Volley</strong></div>
-        <div class="cheat-chip"><span>⤴ Fast Up</span><strong>Topspin</strong></div>
-        <div class="cheat-chip"><span>↑ High Up</span><strong>Lob</strong></div>
-        <div class="cheat-chip"><span>↘ Chop</span><strong>Slice / Bandeja</strong></div>
-        <div class="cheat-chip"><span>⤵ Slam High</span><strong>Smash</strong></div>
-      </div>
-
       </details>
       </dialog>
 
@@ -1577,6 +1568,7 @@ class ControllerApp {
     `;
 
     this.mainCardEl.classList.toggle('menu-view',lobby);
+    this.mainCardEl.classList.toggle('learning',phase==='tutorial');
     this.mainCardEl.querySelectorAll<HTMLButtonElement>('[data-remote]').forEach(btn=>btn.onclick=()=>{
       const send = () => this.sendGameMsg({type:'menu_action',action:'remote',command:btn.dataset.remote!});
       if (btn.dataset.remote==='leave') requestExit(phase,send);
@@ -1686,24 +1678,9 @@ class ControllerApp {
       drawer.showModal();
     });
     drawer.querySelector('#close-tools')?.addEventListener('click',()=>drawer.close());
-    for(const key of ['shot','aim'] as const) {
-      const buttons=this.mainCardEl.querySelectorAll<HTMLButtonElement>(`[data-${key}]`);
-      buttons.forEach(button=>button.addEventListener('click',()=>{
-        if(key==='shot') this.touchShot=button.dataset.shot as ShotHint|'power';
-        else this.touchAim=Number(button.dataset.aim);
-        buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-      }));
-    }
-    const tap = this.mainCardEl.querySelector('#tap-swing');
-    tap?.addEventListener('pointerdown', event => {
-      const ev = event as PointerEvent;
-      if (ev.button !== 0) return;
-      ev.preventDefault();
-      this.triggerFallbackSwing();
-    });
-    tap?.addEventListener('click', event => {
-      if ((event as MouseEvent).detail === 0) this.triggerFallbackSwing();
-    });
+    const tap = this.mainCardEl.querySelector<HTMLButtonElement>('#tap-swing');
+    if(tap) bindStrokePad(tap,stroke=>this.triggerFallbackSwing(stroke));
+    bindGuide(drawer.querySelector('.stroke-guide')!,motion);
     this.mainCardEl.querySelector('#move-auto')?.addEventListener('click', () =>
       this.sendMenuAction('set_movement', { movementMode: 'auto' }),
     );
@@ -1794,9 +1771,12 @@ class ControllerApp {
     );
     this.mainCardEl.querySelector('#recal-btn')?.addEventListener('click', () => {
       if(this.gameState?.phase==='match'||this.gameState?.phase==='wall_rally') this.sendMenuAction('pause');
-      this.calibrated=false;
+      const restore=this.touchOnly && this.calibrated;
       this.touchOnly=false;
-      if (this.motionStatus === 'active') {
+      if (this.motionStatus === 'active' && restore) {
+        this.detector.beginMotionSession();
+        this.render();
+      } else if (this.motionStatus === 'active') {
         this.startCalibrationFlow();
       } else {
         this.step = 'motion';

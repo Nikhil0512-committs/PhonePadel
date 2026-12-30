@@ -1,0 +1,131 @@
+.motion-diagram {
+  background: rgba(4, 18, 28, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 8px 10px 6px;
+}
+
+.motion-tag {
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  margin-top: 2px;
+}
+
+.phone-paddle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.impact-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: impactFlash 1.9s ease-in-out infinite;
+}
+
+@keyframes impactFlash {
+  0%, 38%, 100% { transform: scale(0.5); opacity: 0; }
+  50% { transform: scale(1.1); opacity: 0.95; }
+  68% { transform: scale(1.9); opacity: 0; }
+}
+
+.motion-serve { animation: animServe 2.1s ease-in-out infinite; }
+@keyframes animServe {
+  0% { transform: translate(44px, 90px) rotate(12deg); opacity: 0.3; }
+  18% { opacity: 1; }
+  55% { transform: translate(122px, 76px) rotate(-18deg); }
+  88% { transform: translate(180px, 38px) rotate(-32deg); opacity: 1; }
+  100% { transform: translate(186px, 34px) rotate(-32deg); opacity: 0; }
+}
+
+.motion-sweep { animation: animSweep 2.1s ease-in-out infinite; }
+@keyframes animSweep {
+  0% { transform: translate(200px, 66px) rotate(22deg); }
+  50% { transform: translate(40px, 64px) rotate(-22deg); }
+  100% { transform: translate(200px, 66px) rotate(22deg); }
+}
+
+.motion-dink { animation: animDink 2.2s ease-in-out infinite; }
+@keyframes animDink {
+  0% { transform: translate(68px, 84px) rotate(14deg); }
+  55% { transform: translate(154px, 58px) rotate(-14deg); }
+  100% { transform: translate(68px, 84px) rotate(14deg); }
+}
+
+.motion-drop { animation: animDrop 2.2s ease-in-out infinite; }
+@keyframes animDrop {
+  0% { transform: translate(48px, 88px) rotate(18deg); }
+  50% { transform: translate(124px, 52px) rotate(-8deg); }
+  88% { transform: translate(184px, 48px) rotate(-20deg); }
+  100% { transform: translate(48px, 88px) rotate(18deg); }
+}
+
+.motion-drive { animation: animDrive 1.6s cubic-bezier(0.25, 0.85, 0.35, 1) infinite; }
+@keyframes animDrive {
+  0% { transform: translate(42px, 62px) rotate(8deg); }
+  55% { transform: translate(194px, 60px) rotate(-12deg); }
+  100% { transform: translate(194px, 60px) rotate(-12deg); opacity: 0.2; }
+}
+
+.motion-topspin { animation: animTopspin 1.5s cubic-bezier(0.2, 0.9, 0.3, 1) infinite; }
+@keyframes animTopspin {
+  0% { transform: translate(46px, 94px) rotate(28deg); }
+  55% { transform: translate(122px, 66px) rotate(-10deg); }
+  85% { transform: translate(180px, 24px) rotate(-42deg); }
+  100% { transform: translate(184px, 22px) rotate(-42deg); opacity: 0.2; }
+}
+
+.motion-slice { animation: animSlice 1.75s ease-in-out infinite; }
+@keyframes animSlice {
+  0% { transform: translate(48px, 28px) rotate(-32deg); }
+  65% { transform: translate(186px, 86px) rotate(28deg); }
+  100% { transform: translate(186px, 86px) rotate(28deg); opacity: 0.2; }
+}
+
+.motion-volley { animation: animVolley 1.4s ease-out infinite; }
+@keyframes animVolley {
+  0% { transform: translate(74px, 60px) rotate(4deg); }
+  38% { transform: translate(162px, 56px) rotate(-6deg); }
+  100% { transform: translate(74px, 60px) rotate(4deg); }
+}
+
+.motion-lob { animation: animLob 2.1s ease-in-out infinite; }
+@keyframes animLob {
+  0% { transform: translate(48px, 96px) rotate(30deg); }
+  70% { transform: translate(174px, 16px) rotate(-40deg); }
+  100% { transform: translate(174px, 16px) rotate(-40deg); opacity: 0.25; }
+}
+
+.motion-bandeja { animation: animBandeja 1.85s ease-in-out infinite; }
+@keyframes animBandeja {
+  0% { transform: translate(64px, 20px) rotate(-34deg); }
+  65% { transform: translate(190px, 64px) rotate(24deg); }
+  100% { transform: translate(190px, 64px) rotate(24deg); opacity: 0.2; }
+}
+
+.motion-smash { animation: animSmash 1.35s cubic-bezier(0.35, 0, 0.2, 1) infinite; }
+@keyframes animSmash {
+  0% { transform: translate(74px, 16px) rotate(-45deg); }
+  45% { transform: translate(180px, 92px) rotate(48deg); }
+  100% { transform: translate(180px, 92px) rotate(48deg); opacity: 0.2; }
+}
+
+.motion-two-bounce { animation: animVolley 2.4s ease-in-out infinite; opacity: 0.85; }
+.two-bounce-ball {
+  animation: animTwoBounceBall 2.4s linear infinite;
+}
+@keyframes animTwoBounceBall {
+  0% { transform: translate(26px, 80px); }
+  25% { transform: translate(68px, 24px); }
+  50% { transform: translate(112px, 88px); }
+  68% { transform: translate(140px, 52px); }
+  82% { transform: translate(166px, 86px); }
+  100% { transform: translate(214px, 34px); }
+}
+
+
+@media(prefers-reduced-motion:reduce){
+  .motion-diagram :is(.impact-pulse,.phone-paddle,.two-bounce-ball){animation:none}
+  .motion-diagram .phone-paddle,.motion-diagram .two-bounce-ball{display:none}
+}
