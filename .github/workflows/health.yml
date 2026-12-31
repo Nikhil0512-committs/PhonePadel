@@ -1,0 +1,52 @@
+name: PhonePadel peak-hour health
+on:
+  schedule:
+    # GitHub cron uses UTC. 06:00 through 18:00 inclusive is 11:30–23:30 IST.
+    - cron: '*/10 6-17 * * *'
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: phonepadel-health
+  cancel-in-progress: false
+
+jobs:
+  production:
+    if: github.repository == 'Nikhil0512-committs/PhonePadel' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check Render and account readiness
+        shell: python
+        run: |
+          from datetime import datetime, timezone
+          from http.client import HTTPSConnection
+          import json
+          import time
+
+          now = datetime.now(timezone.utc)
+          if not 360 <= now.hour * 60 + now.minute <= 1080:
+              print("Outside 11:30–23:30 India time. Skipping network request.")
+              raise SystemExit(0)
+
+          start = time.monotonic()
+          conn = HTTPSConnection("phonepadel.onrender.com", timeout=100)
+          try:
+              conn.request("GET", "/healthz", headers={
+                  "Accept": "application/json",
+                  "Cache-Control": "no-cache",
+                  "User-Agent": "PhonePadel-GitHub-Actions-Health/1.0",
+              })
+              response = conn.getresponse()
+              print(f"HTTP {response.status} in {time.monotonic() - start:.2f}s")
+              if response.status != 200:
+                  raise SystemExit("Render health check failed")
+              status = json.loads(response.read(4096))
+              if status.get("ready") is not True:
+                  raise SystemExit("Game unavailable")
+              if status.get("accountsReady") is not True:
+                  raise SystemExit("Game reachable but accounts unavailable")
+              print("Game and accounts ready")
+          finally:
+              conn.close()
