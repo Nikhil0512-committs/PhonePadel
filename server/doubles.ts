@@ -5,6 +5,7 @@ import type { WebSocket } from 'ws';
 import { GAME_CONFIG } from '../src/shared/config.js';
 import type { Member, Options, Lobby } from '../src/shared/doubles.js';
 import { validateIncomingMessage } from '../src/shared/protocol.js';
+import { courtAvailable } from '../src/shared/progression.js';
 import { member as account, type Store } from './accounts.js';
 import { cosmeticIds, unlockXP } from '../src/shared/progression.js';
 import { formatOf, challenges, seriesWon } from '../src/shared/doubles.js';
@@ -177,6 +178,7 @@ export function attachDoubles(ws: WebSocket, db?:Store, key?:string,budget?:Sock
         let code;
         do { code=String(randomInt(100000,1000000)); } while (rooms.has(code));
         const king=m.king===true, challenge=!king && m.challenge===true, bots=!king && (challenge || m.bots===true);
+        if(!challenge && typeof m.theme==='string' && !courtAvailable(m.theme,user?.owned)) return fail('Unlock this court in the shop first.');
         room=new Room(code,{king,bots,bestOf:king || bots ? 1 : formatOf(m.bestOf),stage:challenge?0:undefined,
           target:king || challenge ? 5 :GAME_CONFIG.rules.targetScoreOptions.includes(m.target)?m.target:11,
           difficulty:challenge?'easy':['easy','medium','hard'].includes(m.difficulty)?m.difficulty:'medium',

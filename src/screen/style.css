@@ -1630,3 +1630,15 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 .screen-hub .screen-selection img{width:clamp(58px,10vh,92px)}
 .screen-hub .venue-shot{border:1px solid #ffffff30}
 @media(max-height:620px){.screen-hub header{padding-bottom:10px}.screen-hub .screen-pair{padding-top:15px}.pair-steps{margin-top:10px}.screen-hub .screen-selection{margin-top:8px;padding-top:8px}}
+
+.screen-hub nav [data-shop],.court-shop .shop-wallet strong,.shop-grid button span{color:#ffda78}
+.court-shop.account-box{width:min(94vw,730px)}
+.shop-wallet{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;background:#041c2c;padding:13px 16px;border-radius:14px}
+.shop-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.shop-grid button{display:flex;flex-direction:column;align-items:center;gap:5px;background:#123449;border:1px solid #ffffff21;border-radius:15px;overflow:hidden;padding:0 0 10px;color:white;font:inherit;font-size:14px;cursor:pointer}
+.shop-grid button:enabled:hover,.shop-grid button:focus-visible{border-color:var(--accent);background:#1b4959}
+.shop-grid button:disabled{cursor:default}
+.shop-grid button:disabled span{color:#b6ccda}
+.shop-grid :is(img,.gear-preview){width:100%;height:clamp(80px,15vh,136px);object-fit:cover;border-radius:0;margin-bottom:5px}
+.shop-detail img{width:100%;max-height:34vh;object-fit:cover;border-radius:15px}
+@media(max-width:580px){.shop-grid{grid-template-columns:1fr}.shop-grid .gear-preview{height:110px}}

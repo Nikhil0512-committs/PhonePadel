@@ -84,6 +84,29 @@ it('saves completed CPU and online matches once, applies locks and isolates acco
     expect(other).toMatchObject({xp:200,wins:1,losses:1,mastery:{maya:1}});
     expect(other.history[0]).toMatchObject({mine:2,theirs:5,xp:50,player:'maya',hits:7,rival:'alice'});
     await request('begin',host,{...setup,id:randomUUID(),player:'marcus'});
+    // Two wins and two losses, including a duplicate finish request.
+    expect((await request('me',host)).data).toMatchObject({coins:140,owned:[]});
+    expect(other.coins).toBe(70);
+    await request('purchase','',{item:'lime'},401);
+    await request('purchase',host,{item:'free'},400);
+    await request('purchase',host,{item:'tokyo',price:0},409);
+    await request('begin',host,{...setup,id:randomUUID(),theme:'tokyo'},403);
+    await request('gear',host,{paddle:6,trail:6,impact:6},403);
+    const id=randomUUID();
+    await request('begin',host,{...setup,id});
+    await request('finish',host,{...stats,id});
+    const buy=()=>request('purchase',host,{item:'tokyo',price:0});
+    expect((await buy()).data).toEqual({coins:40,owned:['tokyo']});
+    expect((await buy()).data).toEqual({coins:40,owned:['tokyo']});
+    await request('begin',host,{...setup,id:randomUUID(),theme:'tokyo'});
+    await request('purchase',host,{item:'lime'},409);
+    const next=randomUUID();
+    await request('begin',host,{...setup,id:next});
+    await request('finish',host,{...stats,id:next});
+    await request('purchase',host,{item:'lime'});
+    await request('gear',host,{paddle:6,trail:6,impact:6});
+    expect((await request('me',host)).data).toMatchObject({coins:10,owned:['tokyo','lime'],gear:{paddle:6}});
+    expect((await request('me',guest)).data).toMatchObject({coins:70,owned:[]});
   } finally {
     server.close();
     await db.close();

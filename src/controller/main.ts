@@ -12,7 +12,7 @@ import '../ui/matchDisplay.css';
 import { requestExit, syncExit, confirmingExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
-import { mastery, unlockXP } from '../shared/progression.js';
+import { courtAvailable, courtPrices, mastery, unlockXP } from '../shared/progression.js';
 import { bindStrokePad, touchStroke } from './touchStroke.js';
 import { bindGuide, lessonCard, paddleIcon } from './learn.js';
 import './style.css';
@@ -1391,8 +1391,13 @@ class ControllerApp {
           <small>${rank.next} · Victory gear</small></div>`:''}
         ${mode==='match'?remote('cycle','Opponent · '+opponent+' ↻'):''}
         <div class="choice-title">Movement</div>${movementPicker(activeMovement,'phone')}
-        ${guest?'':`<div class="choice-title">Arena</div><div class="portrait-grid arenas">
-        ${(Object.keys(GAME_CONFIG.themes) as CourtTheme[]).map(th=>`<button class="btn ${activeTheme===th?'selected':''}" data-theme="${th}"><img loading="lazy" crossorigin="anonymous" src="${imageUrl('/courts/'+th+'.webp')}" alt="">${GAME_CONFIG.themes[th].label}</button>`).join('')}</div>
+        ${guest?'':`<div class="choice-title">Arena</div>
+        <small>${st?.setup?.coins===undefined?'Sign in on the game screen to unlock courts.':st.setup.coins+' Court Coins · Unlock courts in Shop on the game screen.'}</small>
+        <div class="portrait-grid arenas">
+        ${(Object.keys(GAME_CONFIG.themes) as CourtTheme[]).map(th=>{
+          const locked=!courtAvailable(th,st?.setup?.courts);
+          return `<button ${locked?'disabled':''} class="btn ${activeTheme===th?'selected':''}" data-theme="${th}"><img loading="lazy" crossorigin="anonymous" src="${imageUrl('/courts/'+th+'.webp')}" alt="">${GAME_CONFIG.themes[th].label}${locked?`<small class="court-cost">🔒 ${courtPrices[th as keyof typeof courtPrices]} coins</small>`:''}</button>`;
+        }).join('')}</div>
         ${mode==='wall_rally'?'':`<div class="pick-row"><button class="btn ${activeRuleset==='classic'?'selected':''}" id="rule-classic">Classic</button><button class="btn ${activeRuleset==='padel_walls'?'selected':''}" id="rule-glass">Glass walls</button></div>
           <div class="choice-title">Play to · Win by two</div><div class="pick-row">${GAME_CONFIG.rules.targetScoreOptions.map(n=>`<button class="btn ${n===activeTargetScore?'selected':''}" data-score="${n}">${n}</button>`).join('')}</div>`}`}
         ${displayOptions}

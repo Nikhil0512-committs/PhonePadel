@@ -1,6 +1,6 @@
 import { imageUrl } from '../media.js';
 import { GAME_CONFIG } from '../shared/config.js';
-import { mastery, level, unlockXP, available, finishes, defaultGear, type Gear, type Profile, type MatchSetup } from '../shared/progression.js';
+import { coinReward, courtPrices, premiumCourts, mastery, level, unlockXP, available, finishes, defaultGear, type Gear, type Profile, type MatchSetup } from '../shared/progression.js';
 
 async function api<T>(path: string, data?: object): Promise<T> {
   const response = await fetch('/api/account/' + path, {
@@ -137,7 +137,7 @@ export function showProfile() {
         }).join('')}
       </details>
       <div class="section-label">Match history</div>
-      ${data.history.map(h=>`<article><strong>${h.mine>h.theirs?'Win':'Loss'} · ${h.mine}–${h.theirs} vs ${h.rival} · +${h.xp} XP</strong>
+      ${data.history.map(h=>`<article><strong>${h.mine>h.theirs?'Win':'Loss'} · ${h.mine}–${h.theirs} vs ${h.rival} · +${h.xp} XP · +${coinReward(h.mine>h.theirs)} coins</strong>
         <p>${new Date(h.played).toLocaleString()} · ${h.king?'King of the Court':h.stage!==undefined?'Challenge '+(h.stage+1)+(h.cleared?' cleared':' attempted'):h.doubles?'2v2 with '+h.doubles.partner:h.online?'1v1':h.difficulty} · ${GAME_CONFIG.themes[h.theme]?.label ?? ({indoor:'Indoor',beach:'Beach',rooftop:'Rooftop'} as Record<string,string>)[h.theme] ?? 'Legacy court'}</p>
         <p>${h.player} vs ${h.opponent} · ${h.hits} hits · ${h.perfect} perfect · Longest rally ${h.rally} · Fastest shot ${h.speed} km/h</p></article>`).join('') || '<p>Finish a match to start your record.</p>'}
       <div class="row-2"><button id="newer" class="chip-btn" ${offset===0?'disabled':''}>Newer</button>
@@ -201,7 +201,7 @@ export class MatchRecord {
     if (!match) return false;
     profile = data;
     const unlocked = GAME_CONFIG.characters.filter(c=>unlockXP[c.id] > data.xp-match.xp && unlockXP[c.id]<=data.xp);
-    if (this.id === id) this.message = '+' + match.xp + ' XP · Level ' + level(data.xp) + ' · ' + data.xp + ' XP' +
+    if (this.id === id) this.message = '+' + match.xp + ' XP · +' + coinReward(match.mine>match.theirs) + ' coins · Level ' + level(data.xp) + ' · ' + data.xp + ' XP' +
       unlocked.map(c=>' · ' + c.name + ' unlocked!').join('');
     return true;
   }
@@ -348,8 +348,8 @@ export function customize(apply:(g:Gear)=>void) {
       ${slots.map(key=>`<div class="gear-row"><div class="lobby-head"><strong>${key==='impact'?'Bounce ring':key==='paddle'?'Paddle':'Ball trail'}</strong>
       <span>${finishes[gear[key]]!.name}</span></div><div class="swatches">
       ${finishes.map((c,i)=>`<button style="--swatch:${c.color||'#889cac'}" data-slot="${key}" data-id="${i}"
-      aria-label="${key} · ${c.name}" title="${c.name}" aria-pressed="${gear[key]===i}" ${available(i,xp(),!!profile?.solar)?'':'disabled'}>
-      <i></i>${available(i,xp(),!!profile?.solar)?c.name:c.challenge?'Co-op':c.xp+' XP'}</button>`).join('')}</div></div>`).join('')}
+      aria-label="${key} · ${c.name}" title="${c.name}" aria-pressed="${gear[key]===i}" ${available(i,xp(),!!profile?.solar,profile?.owned)?'':'disabled'}>
+      <i></i>${available(i,xp(),!!profile?.solar,profile?.owned)?c.name:c.key?c.price+' coins':c.challenge?'Co-op':c.xp+' XP'}</button>`).join('')}</div></div>`).join('')}
       <p>${profile?.solar?'Solar Flare unlocked!':'Clear the co-op challenges to unlock Solar Flare.'} Your opponents see your colors online.</p>
       <button class="btn btn-primary" data-save>Equip${profile?'':' for this session'}</button><div role="alert"></div>`;
     root.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach(b=>b.onclick=()=>{
@@ -366,4 +366,73 @@ export function customize(apply:(g:Gear)=>void) {
     };
   };
   draw();
+}
+
+export async function showShop(sync:()=>void) {
+  if(!profile) return;
+  const dialog=playerDialog('Court Shop');
+  dialog.classList.add('court-shop');
+  const root=dialog.querySelector('section')!;
+  const courts=premiumCourts.map(id=>({
+    id,price:courtPrices[id],name:GAME_CONFIG.themes[id].label,
+    art:`<img crossorigin="anonymous" src="${imageUrl('/courts/'+id+'.webp')}" alt="">`,
+    hint:'Choose this court on your phone. Friends can join for free.'
+  }));
+  const colors=finishes.flatMap(f=>f.key?[{
+    id:f.key,name:f.name,price:f.price,
+    art:`<div class="gear-preview" style="--blade:${f.color};--trace:${f.color};--spark:${f.color}"><i></i><b></b><span>✦</span></div>`,
+    hint:'Open Customize to equip this color on your paddle, ball trail or bounce ring.'
+  }]:[]);
+  type Item=typeof colors[number];
+  const draw=(notice='')=>{
+    const coins=profile?.coins??0;
+    const cards=(items:Item[])=>items.map(item=>{
+      const owned=profile?.owned?.includes(item.id);
+      return `<button data-buy="${item.id}" ${owned||coins<item.price?'disabled':''}>
+        ${item.art}<strong>${item.name}</strong>
+        <span>${owned?'✓ Owned':item.price+' coins'}</span>
+        ${!owned&&coins<item.price?'<small>Earn '+(item.price-coins)+' more</small>':''}</button>`;
+    }).join('');
+    root.innerHTML=`<div class="shop-wallet"><strong>${coins} Court Coins</strong><small>Saved matches · Win +50 · Loss +20</small></div>
+      <div role="status"></div>
+      <strong>Courts · Only the host needs to own one</strong>
+      <div class="shop-grid">${cards(courts)}</div>
+      <strong>Finishes · Paddle, trail and bounce ring</strong>
+      <div class="shop-grid">${cards(colors)}</div>`;
+    root.querySelector('[role=status]')!.textContent=notice;
+    root.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach(btn=>btn.onclick=()=>{
+      const item=[...courts,...colors].find(i=>i.id===btn.dataset.buy)!;
+      root.innerHTML=`<div class="shop-detail">${item.art}</div><h2>${item.name}</h2>
+        <p>Permanent unlock · ${coins} → ${coins-item.price} Court Coins</p>
+        <p>${item.hint}</p><div role="alert"></div>
+        <button class="btn btn-primary" data-confirm>Unlock for ${item.price} coins</button>
+        <button class="chip-btn" data-back>Cancel</button>`;
+      const confirm=root.querySelector<HTMLButtonElement>('[data-confirm]')!;
+      const back=root.querySelector<HTMLButtonElement>('[data-back]')!;
+      back.onclick=()=>draw();
+      back.focus();
+      confirm.onclick=async()=>{
+        confirm.disabled=back.disabled=true;
+        confirm.textContent='Unlocking…';
+        try{
+          const result=await api<{coins:number;owned:string[]}>('purchase',{item:item.id});
+          if(!profile)return;
+          Object.assign(profile,result);
+          sync();
+          draw(item.name+' unlocked. '+item.hint);
+        }catch(error){
+          root.querySelector('[role=alert]')!.textContent=(error as Error).message;
+          back.disabled=false;
+          confirm.textContent='Reopen shop to check balance';
+        }
+      };
+    });
+  };
+  root.textContent='Checking balance…';
+  try{
+    await refreshProfile();
+    if(!profile) throw Error('Sign in again to open the shop.');
+    sync();
+    draw();
+  }catch(error){root.textContent=(error as Error).message;}
 }

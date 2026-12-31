@@ -9,7 +9,7 @@ import { Stamina } from '../shared/stamina.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { OpponentRead } from './opponent.js';
 import { AvatarTrack, PacketTiming, SnapshotClock, correctionDecay } from './playback.js';
-import { defaultGear } from '../shared/progression.js';
+import { courtAvailable, premiumCourts, defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
 import '../ui/shotMotion.css';
@@ -17,7 +17,7 @@ import { requestExit, syncExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
 import { DoublesClient } from './doublesClient.js';
-import { profile as account, accountLabel, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
+import { profile as account, accountLabel, showShop, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
 import { mastery, level, unlockXP } from '../shared/progression.js';
 import { powerDrive, shotPresets } from '../shared/shotPresets.js';
 import './style.css';
@@ -387,6 +387,7 @@ export class PhonePadelScreenApp {
     } else {
       this.theme = 'sakura';
     }
+    if(!courtAvailable(this.theme,account?.owned)) this.theme='sakura';
     this.courtScene.setArenaStatusListener((theme, loading, failed) => {
       this.loadingArenaTheme = loading ? theme : null;
       this.arenaLoadError = failed ? `Could not load ${GAME_CONFIG.themes[theme].label} arena.` : '';
@@ -403,6 +404,10 @@ export class PhonePadelScreenApp {
 
     this.positionAvatarsForServe();
     this.overlayRoot.addEventListener('click', event => {
+      if ((event.target as HTMLElement).closest('[data-shop]')) showShop(()=>{
+        this.overlayDirty=true;
+        this.broadcastState();
+      });
       if ((event.target as HTMLElement).closest('[data-customize]')) customize(gear=>{
         this.courtScene.setGear(gear);
         if(this.isOnlineGuest) this.sendGuestReadyState(); else this.sendHostState();
@@ -676,6 +681,10 @@ export class PhonePadelScreenApp {
     this.peerLink = null;
     this.peerTransport.disconnect();
     this.isOnlineGuest = false;
+    if(!courtAvailable(this.theme,account?.owned)){
+      this.theme='sakura';
+      this.courtScene.setTheme(this.theme);
+    }
     this.p1Hand=this.p2Hand;
     this.courtScene.setAvatarHand(1,this.p1Hand);
     this.onlineHostCode = '';
@@ -1047,6 +1056,7 @@ export class PhonePadelScreenApp {
   }
 
   private setTheme(theme: CourtTheme): void {
+    if(!courtAvailable(theme,account?.owned)) return;
     if(this.theme!==theme) this.guestReady=false;
     this.theme = theme;
     localStorage.setItem('phonepadel.theme', theme);
@@ -3358,6 +3368,10 @@ export class PhonePadelScreenApp {
       this.exitButton.hidden = msg.phase==='lobby' || msg.phase==='setup';
       this.exitButton.textContent = msg.phase==='result' ? 'Lobby' : 'Exit';
     }
+    if(msg.setup && account){
+      msg.setup.coins=account.coins;
+      msg.setup.courts=premiumCourts.filter(id=>account?.owned?.includes(id));
+    }
     if(msg.setup && account && msg.character)msg.setup.mastery=account.mastery?.[msg.character]??0;
     let needsWs = false;
     for (const p of this.players) {
@@ -4455,6 +4469,7 @@ export class PhonePadelScreenApp {
           <header><strong>${GAME_CONFIG.appName}</strong><nav>
             <button class="chip-btn" data-account>${accountLabel()}</button>
             <button class="chip-btn" data-rivals>${friendsLabel()}</button>
+            ${account?`<button class="chip-btn" data-shop>Shop · ${account.coins??0} coins</button>`:''}
             <button class="chip-btn" data-customize>Customize</button>${ruleButton}
           </nav></header>
           <div class="screen-pair">

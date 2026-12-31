@@ -29,6 +29,14 @@ export interface HistoryEntry extends MatchSetup {
   perfect: number;
   speed: number;
 }
+// Stable item keys are stored on accounts. Match history is the earnings ledger.
+export const coinReward=(won:boolean)=>won?50:20;
+export const courtPrices={tokyo:150,royal:250,volcano:350} as const;
+export const premiumCourts=Object.keys(courtPrices) as (keyof typeof courtPrices)[];
+export function courtAvailable(theme:CourtTheme,owned:readonly string[]=[]){
+  return !Object.hasOwn(courtPrices,theme) || owned.includes(theme);
+}
+
 export const finishes = [
   {name:'Original', color:'', xp:0},
   {name:'Lagoon', color:'#38f5ce', xp:0},
@@ -36,12 +44,18 @@ export const finishes = [
   {name:'Glacier', color:'#76cdff', xp:300},
   {name:'Ember', color:'#ff6046', xp:750},
   {name:'Solar Flare', color:'#ffce38', xp:0, challenge:true},
+  {name:'Acid Lime', color:'#c3ff38', xp:0, key:'lime', price:80},
+  {name:'Hot Pink', color:'#ff308c', xp:0, key:'pink', price:120},
+  {name:'Ultraviolet', color:'#834aff', xp:0, key:'uv', price:180},
 ];
+export const shopPrices=new Map<string,number>(Object.entries(courtPrices));
+for(const finish of finishes) if(finish.key) shopPrices.set(finish.key,finish.price);
+
 export type Gear = {paddle:number;trail:number;impact:number};
 export const defaultGear:Gear={paddle:0,trail:0,impact:0};
-export function available(id:number,xp:number,solar:boolean) {
+export function available(id:number,xp:number,solar:boolean,owned:readonly string[]=[]) {
   const item=finishes[id];
-  return Number.isInteger(id) && !!item && xp>=item.xp && (!item.challenge || solar);
+  return Number.isInteger(id) && !!item && (!item.key || owned.includes(item.key)) && xp>=item.xp && (!item.challenge || solar);
 }
 export function mastery(wins:number) {
   const tier=wins>=10?3:wins>=5?2:wins>=3?1:0;
@@ -53,6 +67,8 @@ export function mastery(wins:number) {
 }
 
 export interface Profile {
+  coins?:number;
+  owned?:string[];
   gear?:Gear;
   solar?:boolean;
   name: string;

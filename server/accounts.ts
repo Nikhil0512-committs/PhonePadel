@@ -10,7 +10,7 @@ import { Pool } from 'pg';
 import { lookup } from 'node:dns/promises';
 import { isIPv4, Socket, type LookupFunction } from 'node:net';
 import { GAME_CONFIG } from '../src/shared/config.js';
-import { available, reward, unlockXP, type MatchSetup } from '../src/shared/progression.js';
+import { coinReward, shopPrices, courtAvailable, available, reward, unlockXP, type MatchSetup } from '../src/shared/progression.js';
 import type { RoomManager } from './roomManager.js';
 
 export const migration = readFileSync('server/accounts.sql', 'utf8');
@@ -100,12 +100,14 @@ const validSetup = (m: MatchSetup) => uuid(m.id) && typeof m.online === 'boolean
 
 export async function member(db: Store, key: string) {
   if (!key) return;
-  const {rows} = await db.query(`select p.id,p.name,p.gear,
+  const {rows} = await db.query(`select p.id,p.name,p.gear,p.owned,p.spent,
     bool_or(r.setup->>'stage'='2' and r.setup->>'cleared'='true') is true solar,coalesce(sum(r.xp),0)::int xp,
     count(*) filter(where mine>theirs)::int wins,count(*) filter(where mine<theirs)::int losses
     from phonepadel.sessions s join phonepadel.players p on s.player=p.id
     left join phonepadel.results r on r.player=p.id where token=$1 and expires>now() group by p.id`, [key]);
-  return rows[0];
+  const user=rows[0];
+  if(user) user.coins=user.wins*coinReward(true)+user.losses*coinReward(false)-user.spent;
+  return user;
 }
 
 export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefined) {
@@ -182,7 +184,7 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
           rival:r.setup.doubles?.rivals ?? r.rival_name ?? 'AI', rally:r.stats.rally, speed:r.stats.speed,
           hits:r.flipped?r.stats.hits2:r.stats.hits1, perfect:r.flipped?r.stats.perfect2:r.stats.perfect1,
         }));
-        res.json({name:user.name, gear:user.gear, solar:user.solar, xp:user.xp, wins:user.wins, losses:user.losses, mastery:rows[0]?.mastery??{}, history});
+        res.json({name:user.name, coins:user.coins, owned:user.owned, gear:user.gear, solar:user.solar, xp:user.xp, wins:user.wins, losses:user.losses, mastery:rows[0]?.mastery??{}, history});
         return;
       }
       if (req.method !== 'POST' || !req.is('application/json') ||
@@ -244,14 +246,28 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
         if(problem) return fail(400,problem);
         res.json({ok:true});return;
       }
+      if(req.path==='/purchase'){
+        const price=shopPrices.get(b.item);
+        if(!price) return fail(400,'Unknown shop item.');
+        if(user.owned.includes(b.item)){res.json({coins:user.coins,owned:user.owned});return;}
+        if(user.coins<price) return fail(409,'Not enough Court Coins.');
+        // Compare-and-swap prevents two tabs spending the same earnings.
+        const updated=await db.query(`update phonepadel.players
+          set spent=spent+$1, owned=array_append(owned,$2::text)
+          where id=$3 and spent=$4 and not ($2=any(owned)) returning owned`,
+          [price,b.item,user.id,user.spent]);
+        if(!updated.rows.length) return fail(409,'Balance changed. Reopen the shop.');
+        res.json({coins:user.coins-price,owned:updated.rows[0]!.owned});return;
+      }
       if(req.path==='/gear'){
         const {paddle,trail,impact}=b;
-        if(![paddle,trail,impact].every(id=>available(id,user.xp,user.solar))) return fail(403,'Finish locked.');
+        if(![paddle,trail,impact].every(id=>available(id,user.xp,user.solar,user.owned))) return fail(403,'Finish locked.');
         await db.query('update phonepadel.players set gear=$1 where id=$2',[JSON.stringify({paddle,trail,impact}),user.id]);
         res.json({ok:true});return;
       }
       if (req.path === '/begin') {
         if (!validSetup(b)) return fail(400,'Invalid match settings.');
+        if(!courtAvailable(b.theme,user.owned)) return fail(403,'Court locked.');
         const pair = rooms.matchSessions(b.room,b.screenToken);
         if (!pair || pair.host !== key) return fail(403,'Reconnect the game screen.');
         const guest = b.online ? await member(db,pair.guest) : null;

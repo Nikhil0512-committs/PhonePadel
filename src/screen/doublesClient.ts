@@ -12,6 +12,7 @@ import type { MovementMode, CharacterId, Handedness, SwingEvent, Vec3 } from '..
 import { isInBounds } from '../shared/rules.js';
 import type { CourtScene } from './courtScene.js';
 import type { GameAudio } from './audio.js';
+import { coinReward, reward } from '../shared/progression.js';
 import { profile, refreshProfile } from './profile.js';
 
 interface Settings extends Omit<Options,'bots'> { character: CharacterId; hand: Handedness }
@@ -352,7 +353,7 @@ export class DoublesClient {
       <div>${!s?'Waiting':!s.online?'Reconnecting':i===l.host?'Host':s.ready?'Ready':'Choosing'}</div></div>`).join('')??'';
     const body=`<h2>${f?prompt:l?'Game '+l.code:'Play with friends'}</h2>
       ${score} ${objective} ${done?'Series complete':crownDone?'Tournament complete':''}
-      ${l?`<p>${l.bots?'Co-op':'Friends'} · To ${l.target} · ${l.reward?'+'+l.reward+' XP':l.ranked?'Ranked':'Practice'}</p>`:''}
+      ${l?`<p>${l.bots?'Co-op':'Friends'} · To ${l.target} · ${l.reward?'+'+l.reward+' XP · +'+coinReward(l.reward===reward(!l.bots,true))+' coins':l.ranked?'Ranked':'Practice'}</p>`:''}
       <div class="duo-grid">${seats}</div>
       ${won?button('analysis','Match analysis &amp; heatmaps'):''}`;
     this.root.innerHTML=`<div class="duo-bg"><section class="duo-panel"><div class="lobby-head"><strong>${title}</strong>${ruleButton}</div>

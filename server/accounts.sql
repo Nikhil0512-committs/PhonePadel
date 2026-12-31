@@ -36,3 +36,8 @@ create table if not exists phonepadel.friends (
 create unique index if not exists friends_pair on phonepadel.friends
   (least(sender,recipient),greatest(sender,recipient));
 create index if not exists friends_inbox on phonepadel.friends(recipient);
+
+-- A single guarded player update debits and unlocks together. Historical
+-- purchases keep their original cost even if shop prices change.
+alter table phonepadel.players add column if not exists owned text[] not null default '{}';
+alter table phonepadel.players add column if not exists spent integer not null default 0 check (spent>=0);

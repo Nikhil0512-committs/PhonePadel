@@ -1,4 +1,4 @@
-import { unlockXP, cosmeticIds, type Gear } from './progression.js';
+import { premiumCourts, unlockXP, cosmeticIds, type Gear } from './progression.js';
 import type {
   CalibrationData,
   CharacterId,
@@ -94,7 +94,7 @@ export interface FeedbackMessage {
 export const remoteCommand=/^(?:duo|celebrate|cycle|sound|voice|graphics|leave|friends|bots|challenge|king|start|ready|seat[0-3]|easy|medium|hard|to(?:5|7|11)|best[135]|join(?:[A-Z]{4}|[0-9]{6}))$/;
 
 export interface StateMessage {
-  setup?:{mastery?:number;best:number; code:string; status:string; graphics:string; sound:boolean; voice:string;
+  setup?:{courts?:string[];coins?:number;mastery?:number;best:number; code:string; status:string; graphics:string; sound:boolean; voice:string;
     host?:boolean; full?:boolean; ready?:boolean; busy?:boolean; seats?:string};
   myTeam?:PlayerSlot;
   energyPct?:number;
@@ -873,7 +873,10 @@ export function validateIncomingMessage(
       if(isRecord(setup) && typeof setup.code==='string' && /^(?:[A-Z]{4}|[0-9]{6})?$/.test(setup.code) &&
           typeof setup.best==='number' && [1,3,5].includes(setup.best)) {
         const label=(v:unknown)=>typeof v==='string'?v.slice(0,100).replace(/[<>&"']/g,''):'';
-        msg.setup={best:setup.best,mastery:typeof setup.mastery==='number' && Number.isSafeInteger(setup.mastery) && setup.mastery>=0?setup.mastery:undefined,code:setup.code,status:label(setup.status),graphics:label(setup.graphics),
+        msg.setup={
+          coins:isNumInRange(setup.coins,0,Number.MAX_SAFE_INTEGER)?setup.coins:undefined,
+          courts:premiumCourts.filter(id=>Array.isArray(setup.courts)&&setup.courts.includes(id)),
+          best:setup.best,mastery:typeof setup.mastery==='number' && Number.isSafeInteger(setup.mastery) && setup.mastery>=0?setup.mastery:undefined,code:setup.code,status:label(setup.status),graphics:label(setup.graphics),
           sound:setup.sound===true,voice:label(setup.voice),host:setup.host===true,full:setup.full===true,
           ready:setup.ready===true,busy:setup.busy===true,seats:label(setup.seats)};
       }

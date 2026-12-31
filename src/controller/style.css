@@ -950,3 +950,4 @@ body:has(.menu-view){background:linear-gradient(160deg,#102735,#08161f 52%);font
 .grip-cue:not([hidden]){display:block;color:#ffda86}
 @media(orientation:landscape) and (max-height:540px){.playing .stroke-info{grid-column:2;grid-row:5}.playing .rocker-pad .live-paddle{display:none}}
 @media(prefers-reduced-motion:reduce){.live-paddle{transform:none!important;will-change:auto}}
+.phone-menu .arenas .court-cost{color:#ffda78}
