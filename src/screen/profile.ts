@@ -368,6 +368,18 @@ export function customize(apply:(g:Gear)=>void) {
   draw();
 }
 
+export async function buyItem(item:string){
+  if(!profile) throw Error('Sign in to shop.');
+  const result=await api<{coins:number;owned:string[]}>('purchase',{item});
+  if(profile) Object.assign(profile,result);
+}
+
+export async function saveFinish(gear:Gear){
+  if(!profile) throw Error('Sign in to customize.');
+  await api('gear',gear);
+  if(profile) profile.gear=gear;
+}
+
 export async function showShop(sync:()=>void) {
   if(!profile) return;
   const dialog=playerDialog('Court Shop');
@@ -415,9 +427,7 @@ export async function showShop(sync:()=>void) {
         confirm.disabled=back.disabled=true;
         confirm.textContent='Unlocking…';
         try{
-          const result=await api<{coins:number;owned:string[]}>('purchase',{item:item.id});
-          if(!profile)return;
-          Object.assign(profile,result);
+          await buyItem(item.id);
           sync();
           draw(item.name+' unlocked. '+item.hint);
         }catch(error){

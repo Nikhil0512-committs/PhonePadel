@@ -1642,3 +1642,5 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 .shop-grid :is(img,.gear-preview){width:100%;height:clamp(80px,15vh,136px);object-fit:cover;border-radius:0;margin-bottom:5px}
 .shop-detail img{width:100%;max-height:34vh;object-fit:cover;border-radius:15px}
 @media(max-width:580px){.shop-grid{grid-template-columns:1fr}.shop-grid .gear-preview{height:110px}}
+
+.tv-wallet{color:#ffda78;font-size:14px;font-weight:700}

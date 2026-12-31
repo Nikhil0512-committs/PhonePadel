@@ -1,3 +1,4 @@
+import { PhoneShop } from './shop.js';
 import { imageUrl } from '../media.js';
 import { loadSavedCalibration, saveCalibration } from './calibrationStore.js';
 import { bindRoomCode, rememberCode } from '../ui/roomCode.js';
@@ -153,6 +154,7 @@ class ControllerApp {
   private toolsOpen = false;
   private touchOnly = false;
   private showMotionOptions = false;
+  private readonly shop=new PhoneShop();
   private showMatchOptions = false;
   private touchHand?: 'left'|'right';
   private fallbackSeq = 9000;
@@ -343,6 +345,7 @@ class ControllerApp {
         }
         syncExit(msg.phase);
         this.gameState = msg;
+        this.shop.update(msg);
         // Do not clobber safety/connect/motion/calibration UI while the player is setting up.
         if (this.step === 'ready') {
           const nextKey = this.computeReadyLayoutKey();
@@ -1366,6 +1369,7 @@ class ControllerApp {
     const hostControls=!duo && isHost && lobby ? `<section class="phone-menu">
       <div class="menu-heading"><h2>${guest?'Online 1v1':'Match setup'}</h2><span>${this.touchOnly?'Touch':'Motion'} · ${activeMovement}</span></div>
       ${modeTabs}
+      ${settings?.store?`<div class="wallet-row"><button data-shop="Courts">Shop <b>${settings.coins??0} coins</b></button><button data-shop="Locker">Locker</button></div>`:''}
       <button id="change-player" class="player-pick" aria-expanded="${this.showMatchOptions}">
         <img class="venue-bg" src="${imageUrl('/courts/'+activeTheme+'.webp')}" alt="">
         <img class="pick-face" crossorigin="anonymous" src="${imageUrl('/portraits/'+activeChar+'.webp')}" alt="">
@@ -1392,7 +1396,7 @@ class ControllerApp {
         ${mode==='match'?remote('cycle','Opponent · '+opponent+' ↻'):''}
         <div class="choice-title">Movement</div>${movementPicker(activeMovement,'phone')}
         ${guest?'':`<div class="choice-title">Arena</div>
-        <small>${st?.setup?.coins===undefined?'Sign in on the game screen to unlock courts.':st.setup.coins+' Court Coins · Unlock courts in Shop on the game screen.'}</small>
+        <small>${st?.setup?.coins===undefined?'Sign in on the game screen to unlock courts.':st.setup.coins+' Court Coins · Unlock in Shop above.'}</small>
         <div class="portrait-grid arenas">
         ${(Object.keys(GAME_CONFIG.themes) as CourtTheme[]).map(th=>{
           const locked=!courtAvailable(th,st?.setup?.courts);
@@ -1601,6 +1605,11 @@ class ControllerApp {
       <div class="paddle-tools"><button type="button" class="btn btn-outline btn-sm" id="open-tools">${inPlay?'Settings':'Paddle settings'}</button>${inPlayControls}</div>
     `;
 
+    this.mainCardEl.querySelectorAll<HTMLButtonElement>('[data-shop]').forEach(b=>b.onclick=()=>{
+      if(this.gameState)this.shop.open(this.gameState,b.dataset.shop==='Locker'?'Locker':'Courts',
+        command=>this.sendGameMsg({type:'menu_action',action:'remote',command}),
+        theme=>this.sendMenuAction('set_theme',{theme}));
+    });
     this.mainCardEl.classList.toggle('menu-view',lobby);
     this.mainCardEl.classList.toggle('learning',phase==='tutorial');
     this.mainCardEl.querySelectorAll<HTMLButtonElement>('[data-remote]').forEach(btn=>btn.onclick=()=>{

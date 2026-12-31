@@ -1,0 +1,30 @@
+.phone-shop{width:min(96vw,460px);max-height:94dvh;padding:16px 14px max(18px,env(safe-area-inset-bottom));background:#0c2434;color:white;border:1px solid #36566b;border-radius:24px;overscroll-behavior:contain}
+.phone-shop::backdrop{background:#02121de0}
+body:has(.phone-shop[open]){overflow:hidden}
+.phone-shop header,.phone-menu .wallet-row{display:flex;align-items:center;gap:8px}
+.phone-shop header{font-size:19px;margin-bottom:12px}
+.phone-shop header b,.phone-shop .goods b,.phone-menu .wallet-row b{font-size:12px;color:#ffda78;margin-left:auto}
+.phone-shop button,.phone-menu .wallet-row button{cursor:pointer;min-height:46px;padding:7px;color:#effaff;font:700 14px system-ui;background:#17394d;border:1px solid #335467;border-radius:14px}
+.phone-shop button:disabled{opacity:.68}
+.phone-shop header button{width:46px;font-size:22px}
+.phone-shop :is(nav,.paints,.gear-sample){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+.phone-shop [aria-pressed=true]{border-color:#51edbf;color:#75ffdb;background:#154741}
+.phone-shop .goods,.phone-shop .buy-preview{display:grid;gap:10px}
+.phone-shop .goods button{display:flex;align-items:center;text-align:left;gap:10px;min-height:78px}
+.phone-shop .goods img{width:26%;height:68px;border-radius:10px;object-fit:cover}
+.phone-shop .goods b{flex-shrink:0;max-width:25%;text-align:right}
+.phone-shop p,.phone-shop small{font-size:13px;color:#b7cfde;line-height:1.4}
+.phone-shop small{display:block;font-size:11px;margin-top:4px}
+.phone-shop [role=status]{color:#75ffdb}
+.phone-shop p:empty{display:none}
+.phone-shop i{display:block;width:33px;height:33px;border-radius:50%;margin:4px auto;background:var(--paint);box-shadow:inset 0 0 0 2px #ffffff42,inset 0 -7px 8px #00233742}
+.phone-shop .goods i{width:46px;height:46px;margin:0 6px}
+.phone-shop .paints button,.phone-shop .gear-sample button{font-size:12px;min-height:72px;padding:4px}
+.phone-shop .checkout{width:100%;background:#51edbf;color:#062735;min-height:52px}
+.phone-shop .buy-preview{text-align:center}
+.phone-shop .buy-preview img{width:100%;border-radius:14px;max-height:30dvh;object-fit:cover}
+.phone-shop .buy-preview>i{width:112px;height:112px}
+.phone-shop .buy-preview :is(h2,p){margin:0}
+.phone-shop .buy-preview input{display:block;width:100%;font:700 19px system-ui;text-align:center;letter-spacing:4px;padding:12px;background:#081d2d;color:white;border:1px solid #548599;border-radius:14px;margin-top:8px}
+.phone-menu .wallet-row button{flex:1;background:#12364a}
+.phone-menu .wallet-row b{margin-left:5px}

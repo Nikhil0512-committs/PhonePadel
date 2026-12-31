@@ -9,7 +9,7 @@ import { Stamina } from '../shared/stamina.js';
 import { EnergyDisplay, energyBar } from '../ui/energy.js';
 import { OpponentRead } from './opponent.js';
 import { AvatarTrack, PacketTiming, SnapshotClock, correctionDecay } from './playback.js';
-import { courtAvailable, premiumCourts, defaultGear } from '../shared/progression.js';
+import { shopPrices, courtAvailable, premiumCourts, defaultGear } from '../shared/progression.js';
 import { formatOf, seriesWon, type Format } from '../shared/doubles.js';
 import '../ui/matchDisplay.css';
 import '../ui/shotMotion.css';
@@ -17,7 +17,7 @@ import { requestExit, syncExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
 import { DoublesClient } from './doublesClient.js';
-import { profile as account, accountLabel, showShop, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
+import { profile as account, accountLabel, buyItem, saveFinish, showShop, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
 import { mastery, level, unlockXP } from '../shared/progression.js';
 import { powerDrive, shotPresets } from '../shared/shotPresets.js';
 import './style.css';
@@ -245,6 +245,11 @@ export class PhonePadelScreenApp {
 
   private roomCode = '';
   private qrDataUrl = '';
+  private readonly storePin=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]!%900000);
+  private storeReceipt='';
+  private storeBusy=false;
+  private storeAttempts=0;
+  private storeRetryAt=0;
   private controllerUrl = '';
   private serverInfo: ServerInfo | null = null;
   private players: ConnectedPlayerInfo[] = [];
@@ -509,7 +514,7 @@ export class PhonePadelScreenApp {
       window.location.origin;
     this.controllerUrl = `${base.replace(/\/+$/, '')}/controller?room=${this.roomCode}`;
     try {
-      this.qrDataUrl = await QRCode.toDataURL(this.controllerUrl, {
+      this.qrDataUrl = await QRCode.toDataURL(this.controllerUrl+(account?'#shop='+this.storePin:''), {
         width: 240,
         margin: 1,
         color: { dark: '#0a2030', light: '#ffffff' },
@@ -1296,7 +1301,32 @@ export class PhonePadelScreenApp {
     };
   }
 
+  private async storeAction(command:string){
+    if(!account || this.storeBusy || this.doubles || (this.phase!=='lobby' && this.phase!=='setup'))return;
+    const [,pin,id,item]=command.split(':');
+    if(!id || !item || this.storeReceipt.startsWith(id+':'))return;
+    const now=performance.now();
+    if(now>=this.storeRetryAt){this.storeAttempts=0;this.storeRetryAt=now+60000;}
+    this.storeBusy=true;
+    try{
+      if(this.storeAttempts>=5)throw Error('Wait a minute before retrying.');
+      if(pin!==this.storePin){this.storeAttempts++;throw Error('Check the TV shop PIN.');}
+      if(shopPrices.has(item))await buyItem(item);
+      else if(/^[0-9]{3}$/.test(item)){
+        const gear={paddle:Number(item[0]),trail:Number(item[1]),impact:Number(item[2])};
+        await saveFinish(gear);
+        if(!this.doubles && (this.phase==='lobby'||this.phase==='setup')){
+          this.courtScene.setGear(gear,this.isOnlineGuest?2:1);
+          if(this.isOnlineGuest)this.sendGuestReadyState();else this.sendHostState();
+        }
+      }else throw Error('Unknown item.');
+      this.storeReceipt=id+':ok';
+    }catch(error){this.storeReceipt=id+':'+(error as Error).message.slice(0,44);}
+    finally{this.storeBusy=false;this.overlayDirty=true;this.broadcastState();}
+  }
+
   private remoteOption(command:string) {
+    if(command.startsWith('store:')){void this.storeAction(command);return;}
     const setup=this.phase==='lobby'||this.phase==='setup';
     if(command==='celebrate' && !this.doubles){
       if(this.phase==='result' && this.rules.winner===(this.isOnlineGuest?2:1) &&
@@ -3369,6 +3399,8 @@ export class PhonePadelScreenApp {
       this.exitButton.textContent = msg.phase==='result' ? 'Lobby' : 'Exit';
     }
     if(msg.setup && account){
+      if(!this.doubles && (this.phase==='lobby'||this.phase==='setup'))
+        msg.setup.store={owned:account.owned??[],gear:equipped(),solar:!!account.solar,receipt:this.storeReceipt};
       msg.setup.coins=account.coins;
       msg.setup.courts=premiumCourts.filter(id=>account?.owned?.includes(id));
     }
@@ -4469,8 +4501,8 @@ export class PhonePadelScreenApp {
           <header><strong>${GAME_CONFIG.appName}</strong><nav>
             <button class="chip-btn" data-account>${accountLabel()}</button>
             <button class="chip-btn" data-rivals>${friendsLabel()}</button>
-            ${account?`<button class="chip-btn" data-shop>Shop · ${account.coins??0} coins</button>`:''}
-            <button class="chip-btn" data-customize>Customize</button>${ruleButton}
+            ${ready&&account?`<span class="tv-wallet">${account.coins??0} coins · Shop PIN ${this.storePin}</span>`:`${account?`<button class="chip-btn" data-shop>Shop · ${account.coins??0} coins</button>`:''}
+            <button class="chip-btn" data-customize>Customize</button>${ruleButton}`}
           </nav></header>
           <div class="screen-pair">
             <div><span class="section-label pairing-state">${ready?'Paddle ready':linked?'Phone connected':'Your phone is your paddle'}</span>

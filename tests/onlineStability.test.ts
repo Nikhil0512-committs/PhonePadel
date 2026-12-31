@@ -183,11 +183,11 @@ it('recognizes only complete codes and the matching type of invite',()=>{
 
 describe('paired phone menus',()=>{
   it('only accepts known commands and complete game codes over the relay',()=>{
-    for(const command of ['joinABCD','join123456','duo','best5','graphics','celebrate','seat3','ready']){
+    for(const command of ['joinABCD','join123456','duo','best5','graphics','celebrate','seat3','ready','store:123456:12345678:tokyo','store:123456:12345678:607']){
       const msg={type:'menu_action',action:'remote',command};
       expect(validateIncomingMessage(msg)).toMatchObject({ok:true,value:msg});
     }
-    for(const command of [undefined,'joinA','join1234','seat8','best7','start match','join1234567']){
+    for(const command of [undefined,'joinA','join1234','seat8','best7','start match','join1234567','store:123456:12345678:free','store:123:12345678:tokyo','store:123456:12345678:6078']){
       expect(validateIncomingMessage({type:'menu_action',action:'remote',command}).ok).toBe(false);
     }
   });

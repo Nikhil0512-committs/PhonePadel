@@ -1,4 +1,4 @@
-import { premiumCourts, unlockXP, cosmeticIds, type Gear } from './progression.js';
+import { shopPrices, premiumCourts, unlockXP, cosmeticIds, type Gear } from './progression.js';
 import type {
   CalibrationData,
   CharacterId,
@@ -91,10 +91,10 @@ export interface FeedbackMessage {
 }
 
 // Only bounded menu state crosses the link. Commands never contain markup or selectors.
-export const remoteCommand=/^(?:duo|celebrate|cycle|sound|voice|graphics|leave|friends|bots|challenge|king|start|ready|seat[0-3]|easy|medium|hard|to(?:5|7|11)|best[135]|join(?:[A-Z]{4}|[0-9]{6}))$/;
+export const remoteCommand=/^(?:store:[0-9]{6}:[0-9]{8}:(?:[a-z]{1,12}|[0-9]{3})|duo|celebrate|cycle|sound|voice|graphics|leave|friends|bots|challenge|king|start|ready|seat[0-3]|easy|medium|hard|to(?:5|7|11)|best[135]|join(?:[A-Z]{4}|[0-9]{6}))$/;
 
 export interface StateMessage {
-  setup?:{courts?:string[];coins?:number;mastery?:number;best:number; code:string; status:string; graphics:string; sound:boolean; voice:string;
+  setup?:{store?:{owned:string[];gear:Gear;solar:boolean;receipt:string};courts?:string[];coins?:number;mastery?:number;best:number; code:string; status:string; graphics:string; sound:boolean; voice:string;
     host?:boolean; full?:boolean; ready?:boolean; busy?:boolean; seats?:string};
   myTeam?:PlayerSlot;
   energyPct?:number;
@@ -874,6 +874,10 @@ export function validateIncomingMessage(
           typeof setup.best==='number' && [1,3,5].includes(setup.best)) {
         const label=(v:unknown)=>typeof v==='string'?v.slice(0,100).replace(/[<>&"']/g,''):'';
         msg.setup={
+          store:isRecord(setup.store)?{
+            owned:Array.isArray(setup.store.owned)?setup.store.owned.filter((s):s is string=>typeof s==='string'&&shopPrices.has(s)).slice(0,shopPrices.size):[],
+            gear:cosmeticIds(setup.store.gear),solar:setup.store.solar===true,receipt:label(setup.store.receipt)
+          }:undefined,
           coins:isNumInRange(setup.coins,0,Number.MAX_SAFE_INTEGER)?setup.coins:undefined,
           courts:premiumCourts.filter(id=>Array.isArray(setup.courts)&&setup.courts.includes(id)),
           best:setup.best,mastery:typeof setup.mastery==='number' && Number.isSafeInteger(setup.mastery) && setup.mastery>=0?setup.mastery:undefined,code:setup.code,status:label(setup.status),graphics:label(setup.graphics),
@@ -1001,7 +1005,8 @@ export function validateIncomingMessage(
         action: raw.action as MenuActionType,
       };
       if(msg.action==='remote'){
-        if(typeof raw.command!=='string'||!remoteCommand.test(raw.command))return {ok:false,error:'Invalid remote control'};
+        if(typeof raw.command!=='string'||!remoteCommand.test(raw.command) ||
+            (raw.command.startsWith('store:') && !/:[0-9]{3}$/.test(raw.command) && !shopPrices.has(raw.command.split(':')[3]!)))return {ok:false,error:'Invalid remote control'};
         msg.command=raw.command;
       }
       if (raw.playerNumber !== undefined) {
