@@ -515,11 +515,15 @@ export function planShot(params: {
     targetAbsZ = Math.min(targetAbsZ, court.halfLength - .38);
     const excess = Math.max(0,pwr-h.powerRiskStart) / (1-h.powerRiskStart);
     const timingCost = isServe ? 0 : 1-timing.quality;
-    const carry = shotType === 'drive' ? .96 + timingCost*4.2
-      : shotType === 'topspin' ? .23 + timingCost*.18
-      : shotType === 'volley' ? 1.7 + timingCost*.4
+    // A shallow upward flick can classify as topspin at high speed.
+    // Only a deliberate brush supplies enough dip to protect the baseline.
+    const brushControl=swing.shotHint && swing.shotHint!=='auto' ? 1
+      : clamp((shotIntent.lift-.24)/.16,0,1);
+    const carry = shotType === 'drive' ? 1.36 + timingCost*4.2
+      : shotType === 'topspin' ? .23 + timingCost*.18 + 1.05*(1-brushControl)
+      : shotType === 'volley' ? 2.08 + timingCost*.4
       : shotType === 'smash' || shotType === 'bandeja' ? .48 + timingCost*.32
-      : .86 + timingCost*.55;
+      : 1.17 + timingCost*.55;
     targetAbsZ += excess*excess*carry;
   }
   // The AI's long-error branch used to aim short of the baseline.

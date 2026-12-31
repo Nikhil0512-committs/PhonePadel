@@ -640,16 +640,27 @@ export class SwingDetector {
   // Integrated impulse rejects one-sample spikes, even at a low sensor rate.
   private softTouch(p:ProcessedMotionSample,threshold:number):SwingEvent|null {
     // A soft kitchen push is identified by its accumulated forward motion.
-    // Keep the peak threshold independent of how many samples fit in 175 ms.
+    // A longer, lower peak can deliver the same impulse as a quick tap.
     const floor=Math.max(1.12,Math.min(1.8,threshold*.18),this.idleNoise*2.8);
     const tail=this.ring[this.ring.length-2];
     if(!tail || p.linearPlayer.z>=tail.linearPlayer.z || tail.linearPlayer.z<floor*.32) return null;
     let end=p, peak=tail, count=0, impulse=0, start=p.t;
-    const earliest=Math.max(p.t-175,this.touchSince,this.cooldownUntilMs);
+    const earliest=Math.max(p.t-260,this.touchSince,this.cooldownUntilMs);
+    let forward=true;
     for(let i=this.ring.length-2;i>=0;i--) {
       const s=this.ring[i]!, v=s.linearPlayer, dt=end.t-s.t;
-      if(s.t<=earliest || dt<=0 || dt>75 || v.z<floor*.32) break;
+      if(s.t<=earliest || dt<=0 || dt>75) break;
+      if(v.z<floor*.32) {
+        // Include only the leading partial interval for sparse sensors.
+        if(dt>=30 && v.z>=0 && end!==p) {
+          impulse+=(v.z+end.linearPlayer.z)*.0005*dt;
+          start=s.t;
+          end=s;
+        }
+        break;
+      }
       if(v.z<vecMag(v)*.44 || v.y<-.62*v.z || vecMag(s.gyroPlayer)>125) return null;
+      if(v.z<vecMag(v)*.77 || vecMag(s.gyroPlayer)>65) forward=false;
       if(v.z>peak.linearPlayer.z) peak=s;
       if(v.z>=floor*.6) count++;
       impulse+=(v.z+Math.max(0,end.linearPlayer.z))*.0005*dt;
@@ -661,8 +672,12 @@ export class SwingDetector {
     // 100 Hz. Require duration and direction rather than a high sample count.
     const sustained=count>=2 && p.t-start>=75 && impulse>=.095 && this.idleNoise<.36 &&
       peak.linearPlayer.z>vecMag(peak.linearPlayer)*.8;
-    if(z<(sustained?Math.max(1.04,floor*.9):floor) || count<2 || p.t-start<48 || impulse<.085 ||
-       p.t-peak.t<18 || p.linearPlayer.z>z*.72) return null;
+    // Only accept a low peak when a quiet device saw a coherent push
+    // build and release. A held tilt or a short bump isn't a stroke.
+    const slow=forward && this.idleNoise<.36 && p.t-start>=130 && impulse>=.109 &&
+      peak.t-start>=55 && end.linearPlayer.z<z*.82 && z>=Math.max(.76,floor*.63);
+    if((!slow && z<(sustained?Math.max(1.04,floor*.9):floor)) || count<2 ||
+       p.t-start<48 || impulse<.085 || p.t-peak.t<18 || p.linearPlayer.z>z*.72) return null;
     this.forwardStartMs=start;
     this.peakTimeMs=peak.t;
     this.peakAccel=vecMag(peak.linearPlayer);
@@ -853,7 +868,19 @@ export class SwingDetector {
     // peak and reserve the last few percent for a sustained hard swing.
     const strength = Math.max(accelerationFloor, Math.pow(linearPower, cfg.powerCurveExp));
     const sustained = clamp((normSpeed - .5) / .55, 0, 1);
-    const extra = clamp((accel/refAccel - 1.85)/.8, 0, 1) * sustained;
+    // A committed forward drive can reach full power without a wrist whip.
+    // Keep sideways acceleration and single-sample spikes out of this boost.
+    const direction=avgAz/Math.max(1,Math.hypot(avgAx,avgAz));
+    const forwardLoad=clamp((direction-.78)/.16,0,1)*clamp((dirConsistency-.8)/.16,0,1);
+    const effort=accel/refAccel;
+    // A 20–30 Hz device may have no reading in the last 32 ms before
+    // contact. Check the surrounding pulse rather than the peak alone.
+    const supported=effort>1.28 && this.ring.some(sample=>{
+      const gap=Math.abs(sample.t-strikeTime);
+      return gap>=22 && gap<=65 && sample.linearPlayer.z>accel*.42;
+    });
+    const extra = Math.max(clamp((effort-1.85)/.8,0,1)*sustained,
+      supported ? forwardLoad*clamp((effort-1.28)/.46,0,1) : 0);
     const power = strength <= .68 ? Math.max(.08,strength)
       : Math.min(1, .68 + .24 * (1-Math.exp(-3*(strength-.68))) + .1*extra);
 

@@ -5,9 +5,9 @@ import {planShot} from '../src/shared/shotPlanner';
 import {GAME_CONFIG} from '../src/shared/config';
 import {ballAtFrame} from '../src/screen/playback';
 
-function push(platform:'android'|'ios',stepMs:number,force:number) {
+function push(platform:'android'|'ios',stepMs:number,force:number,width=64) {
   return generateSyntheticSwingTrace('stationary',0,{platform,stepMs,includeOrientation:true}).map(s=>{
-    const pulse=force*Math.exp(-(((s.t-190)/64)**2));
+    const pulse=force*Math.exp(-(((s.t-190)/width)**2));
     const sign=GAME_CONFIG.swingDetection.platformAccelSign[platform];
     return {...s,az:-pulse*sign,gz:s.gz-pulse*sign,ay:pulse*.15*sign,gy:s.gy+pulse*.15*sign};
   });
@@ -84,5 +84,47 @@ it.each(['ios','android'] as const)('captures a light push once at different %s 
     expect(events,platform+' '+step).toHaveLength(1);
     expect(events[0]!.power).toBeLessThan(.3);
     expect(d.replayTrace(push(platform,step,.85))).toHaveLength(0);
+  }
+});
+
+
+it.each(['android','ios'] as const)('distinguishes a sustained slow %s push from hand drift',platform=>{
+  for(const step of [8,16,25,33,40,50]) {
+    const detector=new SwingDetector();
+    detector.setSoftTouchEnabled(true);
+    const trace=push(platform,step,.85,120);
+    const swings=detector.replayTrace(trace);
+    expect(swings,platform+' '+step).toHaveLength(1);
+    expect(swings[0]!.power).toBeLessThan(.25);
+    for(const depth of [2.4,5.5]){
+      const ball=createBallState({x:0,y:.7,z:depth});
+      const hit=planShot({hitter:1,ballPos:ball.pos,swing:swings[0]!,timingOffsetMs:0});
+      expect(hit.shotType).toBe(depth===2.4?'dink':'drop');
+      expect(-hit.predictedLanding.z).toBeGreaterThan(0);
+      expect(-hit.predictedLanding.z).toBeLessThan(GAME_CONFIG.court.kitchenDepth);
+    }
+    expect(detector.replayTrace(push(platform,step,.7,120))).toHaveLength(0);
+    expect(detector.replayTrace(push(platform,step,-.95,120))).toHaveLength(0);
+    detector.setSoftTouchEnabled(false);
+    expect(detector.replayTrace(trace)).toHaveLength(0);
+  }
+});
+
+it.each(['android','ios'] as const)('carries overpowered flat %s motions long from either end',platform=>{
+  for(const step of [8,16,25,33,40,50]) for(const force of [32,44]){
+    const detector=new SwingDetector();
+    detector.setSoftTouchEnabled(true);
+    const swings=detector.replayTrace(push(platform,step,force,68));
+    expect(swings).toHaveLength(1);
+    for(const hitter of [1,2] as const){
+      const side=hitter===1?1:-1;
+      const ball=createBallState({x:0,y:.95,z:5.1*side});
+      const shot=planShot({hitter,ballPos:ball.pos,swing:swings[0]!,timingOffsetMs:0});
+      Object.assign(ball,{active:true,vel:shot.velocity,topspin:shot.topspin,sidespin:shot.sidespin});
+      const land=predictFirstLanding(ball);
+      expect(land.found).toBe(true);
+      expect(land.hitNet).toBe(false);
+      expect(-side*land.pos.z>GAME_CONFIG.court.halfLength,platform+' '+step+' '+force).toBe(force===44);
+    }
   }
 });

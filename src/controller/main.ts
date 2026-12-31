@@ -707,7 +707,10 @@ class ControllerApp {
       this.detector.setResponseMode(this.step==='ready' ? this.responseMode : 'balanced');
       const state=this.gameState;
       this.detector.setSoftTouchEnabled(this.step==='ready' && this.joined && !this.toolsOpen &&
-        (state?.phase==='wall_rally' || (state?.phase==='match' && state.rallyCount>0)));
+        (state?.phase==='wall_rally' || state?.phase==='test_lab' ||
+          (state?.phase==='tutorial' && !!state.tutorial?.practicing &&
+            (state.tutorial.shotHint==='dink'||state.tutorial.shotHint==='drop')) ||
+          (state?.phase==='match' && state.rallyCount>0)));
       const previousPhase=this.detector.getPhase();
       const { processed, swing:raw } = this.detector.processSampleWithDiagnostics(sample);
       const swing=raw && this.responseMode==='balanced' && this.step==='ready' && this.joined &&
