@@ -1644,3 +1644,5 @@ dialog.analysis{box-sizing:border-box;width:min(690px,96vw);max-height:92dvh;ove
 @media(max-width:580px){.shop-grid{grid-template-columns:1fr}.shop-grid .gear-preview{height:110px}}
 
 .tv-wallet{color:#ffda78;font-size:14px;font-weight:700}
+.display-only :is(.screen-exit,#r-analysis,[data-action=analysis],dialog.analysis header button){display:none}
+.display-only dialog.analysis nav{pointer-events:none}

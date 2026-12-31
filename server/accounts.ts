@@ -134,8 +134,21 @@ export function accountRoutes(rooms: RoomManager, getStore: () => Store | undefi
       res.status(503).json({error:'Account service offline. No XP will be saved.',practice:true});
       return;
     }
-    const key = sessionKey(req.headers.cookie);
-    const b = req.body ?? {};
+    let key = sessionKey(req.headers.cookie);
+    let b = req.body ?? {};
+    // Never fall back to a browser cookie for delegated controller requests.
+    const delegated=req.get('X-PP-Controller');
+    if(delegated!==undefined){
+      const read=req.method==='GET' && ['/me','/friends','/rivals','/paired'].includes(req.path);
+      if(!read && !(req.method==='POST' && req.path==='/friends'))return fail(403,'Use the game screen.');
+      let auth;
+      try{auth=JSON.parse(delegated);}catch{return fail(400,'Invalid controller.');}
+      const paired=rooms.pairedAccount(auth?.room,auth?.token,auth?.pin);
+      if(!paired)return fail(403,'Check the TV PIN and phone connection.');
+      if(req.path==='/paired'){res.json({ok:true});return;}
+      key=paired.key;
+      if(!read)b={action:b.action,name:b.name,room:paired.room,screenToken:paired.screenToken};
+    }
     try {
       if(req.method==='GET' && req.path==='/friends'){
         const player=(await db.query('select player id from phonepadel.sessions where token=$1 and expires>now()',[key])).rows[0];

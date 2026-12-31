@@ -13,7 +13,7 @@ const poster=(id:CourtTheme)=>`<img crossorigin="anonymous" src="${imageUrl('/co
 // The screen keeps the account session. The controller only receives public
 // inventory and a receipt for its last request, never a session cookie.
 export class PhoneShop {
-  private pin=new URLSearchParams(location.hash.slice(1)).get('shop')??'';
+  pin=new URLSearchParams(location.hash.slice(1)).get('shop')??'';
   private dialog?:HTMLDialogElement;
   private receive?:(state:StateMessage)=>void;
 
@@ -50,7 +50,7 @@ export class PhoneShop {
       const needsPin=!/^[0-9]{6}$/.test(this.pin);
       mount(`<section class="buy-preview">${preview}<h2>${title}</h2>
         <p>${cost?'Permanent unlock · '+(coins-cost)+' coins left after purchase':'Apply these colors to your player'}</p>
-        ${needsPin?'<label>Enter the shop PIN on your TV<input inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits"></label>':''}
+        ${needsPin?'<label>Enter the TV PIN<input inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits"></label>':''}
         <button class="checkout">${cost?'Unlock for '+cost+' coins':'Save and equip'}</button>
         <button data-cancel>Cancel</button><p role="alert"></p></section>`);
       bind('[data-cancel]',()=>draw());

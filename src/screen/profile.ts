@@ -2,10 +2,12 @@ import { imageUrl } from '../media.js';
 import { GAME_CONFIG } from '../shared/config.js';
 import { coinReward, courtPrices, premiumCourts, mastery, level, unlockXP, available, finishes, defaultGear, type Gear, type Profile, type MatchSetup } from '../shared/progression.js';
 
-async function api<T>(path: string, data?: object): Promise<T> {
+export async function api<T>(path: string, data?: object, controller?:string): Promise<T> {
   const response = await fetch('/api/account/' + path, {
     signal: AbortSignal.timeout(15000),
-    ...(data ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)} : {}),
+    headers:{...(data?{'Content-Type':'application/json'}:{}),...(controller?{'X-PP-Controller':controller}:{})},
+    credentials:controller?'omit':'same-origin',
+    ...(data ? {method:'POST',body:JSON.stringify(data)} : {}),
   });
   const body = await response.json();
   if (!response.ok) throw Object.assign(Error(body.error || 'Connection failed'),{
@@ -105,8 +107,8 @@ export async function boot(start: () => void) {
   draw();
 }
 
-export function showProfile() {
-  if (!profile) { location.reload(); return; }
+export function showProfile(controller?:string,signOut?:()=>void) {
+  if (!profile && !controller) { location.reload(); return; }
   const dialog = document.createElement('dialog');
   dialog.className = 'account-box history';
   document.body.append(dialog);
@@ -114,20 +116,22 @@ export function showProfile() {
   dialog.showModal();
   const page = async (offset: number) => {
     dialog.textContent = 'Loading record…';
-    const data = await api<Profile>('me?offset=' + offset).catch(()=>null);
+    const data = await api<Profile>('me?offset=' + offset,undefined,controller).catch(()=>null);
     if (!data) {
       dialog.innerHTML = '<p>Unable to load history.</p><button class="btn">Close</button>';
       dialog.querySelector('button')!.onclick = () => dialog.close();
       return;
     }
-    if (offset === 0) profile = data;
+    if (!dialog.open)return;
+    dialog.scrollTop=0;
+    if (!controller && offset === 0) profile = data;
     const next = GAME_CONFIG.characters.filter(c=>unlockXP[c.id]>data.xp)
       .sort((a,b)=>unlockXP[a.id]-unlockXP[b.id])[0];
     dialog.innerHTML = `<div class="lobby-head"><h2>${data.name}</h2><button class="chip-btn" id="close-history">Close</button></div>
-      <strong>Level ${level(data.xp)} · ${data.xp} XP · ${data.wins} wins / ${data.losses} losses</strong>
+      <strong>Level ${level(data.xp)} · ${data.xp} XP · ${data.wins} ${data.wins===1?'win':'wins'} / ${data.losses} ${data.losses===1?'loss':'losses'}</strong>
       <progress max="100" value="${data.xp%100}"></progress>
       <p>${next ? next.name + ' unlocks in ' + (unlockXP[next.id]-data.xp) + ' XP' : 'All characters unlocked'}</p>
-      <p>AI +100 win / +30 loss · Online +150 win / +50 loss</p>
+      <p>${data.coins??0} Court Coins · ${Math.round(100*data.wins/Math.max(1,data.wins+data.losses))}% wins</p>
       <details class="mastery-book"><summary>Character mastery · ${ Object.values(data.mastery??{}).filter(n=>n>=10).length} / ${GAME_CONFIG.characters.length} legends</summary>
         <p>Win with each player to unlock their title and victory gear. Celebrate from your phone after a win.</p>
         ${GAME_CONFIG.characters.map(c=>{
@@ -136,17 +140,18 @@ export function showProfile() {
             <progress max="10" value="${Math.min(10,wins)}"></progress>${m.next}</article>`;
         }).join('')}
       </details>
-      <div class="section-label">Match history</div>
-      ${data.history.map(h=>`<article><strong>${h.mine>h.theirs?'Win':'Loss'} · ${h.mine}–${h.theirs} vs ${h.rival} · +${h.xp} XP · +${coinReward(h.mine>h.theirs)} coins</strong>
+      <div class="section-label">Match history · ${data.wins+data.losses}</div>
+      ${data.history.map(h=>`<article><details><summary><strong>${h.mine>h.theirs?'Win':'Loss'} · ${h.mine}–${h.theirs} vs ${h.rival} · +${h.xp} XP · +${coinReward(h.mine>h.theirs)} coins</strong></summary>
         <p>${new Date(h.played).toLocaleString()} · ${h.king?'King of the Court':h.stage!==undefined?'Challenge '+(h.stage+1)+(h.cleared?' cleared':' attempted'):h.doubles?'2v2 with '+h.doubles.partner:h.online?'1v1':h.difficulty} · ${GAME_CONFIG.themes[h.theme]?.label ?? ({indoor:'Indoor',beach:'Beach',rooftop:'Rooftop'} as Record<string,string>)[h.theme] ?? 'Legacy court'}</p>
-        <p>${h.player} vs ${h.opponent} · ${h.hits} hits · ${h.perfect} perfect · Longest rally ${h.rally} · Fastest shot ${h.speed} km/h</p></article>`).join('') || '<p>Finish a match to start your record.</p>'}
-      <div class="row-2"><button id="newer" class="chip-btn" ${offset===0?'disabled':''}>Newer</button>
-      <button id="older" class="chip-btn" ${offset+20>=data.wins+data.losses?'disabled':''}>Older</button></div>
+        <p>${h.player} vs ${h.opponent} · ${h.hits} hits · ${h.perfect} perfect · Longest rally ${h.rally} · Fastest shot ${h.speed} km/h</p></details></article>`).join('') || '<p>Finish a match to start your record.</p>'}
+      ${offset || data.wins+data.losses>20?`<div class="row-2"><button id="newer" class="chip-btn" ${offset===0?'disabled':''}>Newer</button>
+      <button id="older" class="chip-btn" ${offset+20>=data.wins+data.losses?'disabled':''}>Older</button></div>`:''}
       <button class="btn btn-outline" id="logout">Log out</button>`;
     dialog.querySelector('#close-history')!.addEventListener('click',()=>dialog.close());
-    dialog.querySelector('#older')!.addEventListener('click',()=>void page(offset+20));
-    dialog.querySelector('#newer')!.addEventListener('click',()=>void page(offset-20));
+    dialog.querySelector('#older')?.addEventListener('click',()=>void page(offset+20));
+    dialog.querySelector('#newer')?.addEventListener('click',()=>void page(offset-20));
     dialog.querySelector('#logout')!.addEventListener('click',async()=>{
+      if(signOut){if(confirm('Sign out on the game screen?')){dialog.close();signOut();}return;}
       try { await api('logout',{}); location.assign('/'); } catch { dialog.querySelector('#logout')!.textContent='Retry logout'; }
     });
   };
@@ -262,9 +267,9 @@ function rivalCard(r:Rival) {
     <div class="rival-stats">${[['Last game',r.mine+'–'+r.theirs],['Closest win',r.closest??'—'],['Best win',r.margin?'+'+r.margin:'—'],['Best rally',r.rally],['Fastest shot',r.speed+' km/h'],['Your smash',r.smash?r.smash+' km/h':'—']].map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('')}</div>
   </article>`;
 }
-export function showRivals(room:string,screenToken:string,host:()=>void,join:(code:string)=>void,occupied:boolean) {
+export function showRivals(room:string,screenToken:string,host:()=>void,join:(code:string)=>void,occupied:boolean,controller?:string) {
   const dialog=playerDialog('Friends & rivals'), root=dialog.querySelector('section')!;
-  if(!profile){root.textContent='Sign in to add friends and track your head-to-head record.';return;}
+  if(!profile&&!controller){root.textContent='Sign in to add friends and track your head-to-head record.';return;}
   root.innerHTML=`<form class="friend-add"><input required pattern="[a-zA-Z0-9_]{3,20}" maxlength="20" aria-label="Exact username" placeholder="Exact username" autocomplete="off"><button class="chip-btn">Add friend</button></form>
     <div role="status" aria-live="polite"></div>
     <div class="friend-tabs"><button data-tab="friend"></button><button data-tab="requests"></button><button data-tab="rivals">Rivalries</button></div>
@@ -288,14 +293,14 @@ export function showRivals(room:string,screenToken:string,host:()=>void,join:(co
       const card=rivals.find(r=>r.name===f.name);
       return `<div class="friend-item"><div class="friend-line"><strong>${f.name}</strong><span class="${f.online?'online':''}">${f.status==='incoming'?'Received':f.status==='outgoing'?'Sent':f.invite?'Invited you':f.online?'● Online':'Offline'}</span></div>
         <div class="friend-actions">${actions(f)}</div>
-        ${card && f.status==='friend'?rivalCard(card):''}</div>`;
+        ${card && f.status==='friend'?(controller?`<details><summary>Head to head · ${card.wins}–${card.losses}</summary>${rivalCard(card)}</details>`:rivalCard(card)):''}</div>`;
     }).join('');
     list.innerHTML=markup||'<p>'+(tab==='friend'?'Add a friend by username or find someone in Rivalries.':tab==='requests'?'No pending requests.':'Finish an online singles or King game to start a rivalry.')+'</p>';
   };
   async function refresh(all=false) {
     const stamp=++version;
     try {
-      const [next,records]=await Promise.all([api<Friend[]>('friends'),all?api<Rival[]>('rivals'):Promise.resolve(rivals)]);
+      const [next,records]=await Promise.all([api<Friend[]>('friends',undefined,controller),all?api<Rival[]>('rivals',undefined,controller):Promise.resolve(rivals)]);
       if(!dialog.open || stamp!==version) return;
       const changed=all || JSON.stringify(next)!==JSON.stringify(friends);
       if(!friends.length && next.some(f=>f.status==='incoming') && !next.some(f=>f.status==='friend')) tab='requests';
@@ -313,8 +318,8 @@ export function showRivals(room:string,screenToken:string,host:()=>void,join:(co
     }
     busy=true;version++;
     try{
-      await api('friends',{action,name,...(action==='invite'?{room,screenToken}:{})});
-      if(action==='invite')host();
+      await api('friends',{action,name,...(action==='invite'&&!controller?{room,screenToken}:{})},controller);
+      if(action==='invite'){host();if(controller){dialog.close();return;}}
       if(action==='accept'||action==='invite') tab='friend';
       if(action==='request'){tab='requests';root.querySelector('input')!.value='';}
       notice.textContent=action==='invite'?'Challenge sent. Keep your room open.':action==='request'?'Friend request sent.':'';

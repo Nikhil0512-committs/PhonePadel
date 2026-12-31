@@ -34,6 +34,7 @@ export interface CreateRoomMessage {
 
 export interface RoomCreatedMessage {
   type: 'room_created';
+  pin?:string;
   roomCode: string;
   screenToken: string;
 }
@@ -91,7 +92,7 @@ export interface FeedbackMessage {
 }
 
 // Only bounded menu state crosses the link. Commands never contain markup or selectors.
-export const remoteCommand=/^(?:store:[0-9]{6}:[0-9]{8}:(?:[a-z]{1,12}|[0-9]{3})|duo|celebrate|cycle|sound|voice|graphics|leave|friends|bots|challenge|king|start|ready|seat[0-3]|easy|medium|hard|to(?:5|7|11)|best[135]|join(?:[A-Z]{4}|[0-9]{6}))$/;
+export const remoteCommand=/^(?:signout[0-9]{6}|challengeJoin[A-Z]{4}|review(?:open|next|close|all|return|serve)|store:[0-9]{6}:[0-9]{8}:(?:[a-z]{1,12}|[0-9]{3})|duo|celebrate|cycle|sound|voice|graphics|leave|friends|bots|challenge|king|start|ready|seat[0-3]|easy|medium|hard|to(?:5|7|11)|best[135]|join(?:[A-Z]{4}|[0-9]{6}))$/;
 
 export interface StateMessage {
   setup?:{store?:{owned:string[];gear:Gear;solar:boolean;receipt:string};courts?:string[];coins?:number;mastery?:number;best:number; code:string; status:string; graphics:string; sound:boolean; voice:string;
@@ -699,6 +700,7 @@ export function validateIncomingMessage(
           type: 'room_created',
           roomCode: raw.roomCode.toUpperCase(),
           screenToken: raw.screenToken,
+          pin:typeof raw.pin==='string'&&/^[0-9]{6}$/.test(raw.pin)?raw.pin:undefined,
         },
       };
     }

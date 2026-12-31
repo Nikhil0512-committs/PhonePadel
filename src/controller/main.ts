@@ -1,3 +1,4 @@
+import './account.css';
 import { PhoneShop } from './shop.js';
 import { imageUrl } from '../media.js';
 import { loadSavedCalibration, saveCalibration } from './calibrationStore.js';
@@ -155,6 +156,65 @@ class ControllerApp {
   private touchOnly = false;
   private showMotionOptions = false;
   private readonly shop=new PhoneShop();
+  private accountAuth='';
+  private async checkInvites(){
+    if(document.hidden||!this.joined||this.playerNumber!==1||!this.gameState?.setup?.store||!this.shop.pin||
+        document.querySelector('dialog[open]')||!document.querySelector('[data-social]'))return;
+    try{
+      const {api}=await import('../screen/profile.js');
+      const auth=JSON.stringify({room:this.roomCode,token:this.playerToken,pin:this.shop.pin});
+      const list=await api<{status:string;invite?:string}[]>('friends',undefined,auth);
+      const count=list.filter(f=>f.status==='incoming'||f.invite).length;
+      const button=document.querySelector('[data-social]');
+      if(button)button.textContent=count?'Friends · '+count:'Friends';
+    }catch(error){if((error as {status?:number}).status===403){this.shop.pin='';this.accountAuth='';}}
+  }
+  private accountBusy=false;
+  private closeAccount(){
+    document.querySelectorAll<HTMLDialogElement>('dialog.account-box,dialog.tv-pin').forEach(d=>d.close());
+    this.accountAuth='';
+  }
+
+  private async openAccount(friends:boolean){
+    if(this.accountBusy || !this.joined || this.playerNumber!==1 || !this.gameState?.setup?.store)return;
+    this.accountBusy=true;
+    const dialog=document.createElement('dialog');
+    dialog.className='tv-pin';
+    document.body.append(dialog);
+    dialog.onclose=()=>{dialog.remove();this.accountBusy=false;};
+    dialog.showModal();
+    const send=(command:string)=>this.sendGameMsg({type:'menu_action',action:'remote',command});
+    const open=async(pin:string)=>{
+      dialog.innerHTML='<p>Connecting…</p><button>Cancel</button>';
+      dialog.querySelector('button')!.onclick=()=>dialog.close();
+      try{
+        const {api,showProfile,showRivals}=await import('../screen/profile.js');
+        if(!dialog.open)return;
+        const auth=JSON.stringify({room:this.roomCode,token:this.playerToken,pin});
+        if(auth!==this.accountAuth)await api('paired',undefined,auth);
+        if(!dialog.open || !this.joined)return;
+        this.accountAuth=auth;
+        this.shop.pin=pin;
+        dialog.close();
+        if(friends)showRivals(this.roomCode,'',()=>this.sendMenuAction('set_mode',{mode:'online_1v1'}),
+          code=>send('challengeJoin'+code),!!(this.gameState?.guestScreen||this.gameState?.setup?.busy),auth);
+        else showProfile(auth,()=>send('signout'+pin));
+      }catch(error){
+        this.accountAuth='';this.shop.pin='';
+        if(dialog.open)promptPin((error as Error).message);
+      }
+    };
+    const promptPin=(error='')=>{
+      dialog.innerHTML=`<form><h2>Enter TV PIN</h2><p>Use the six digits shown on your game screen.</p>
+        <input required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" aria-label="TV PIN" autocomplete="off">
+        <p role="alert"></p><button class="chip-btn">Continue</button><button type="button">Cancel</button></form>`;
+      dialog.querySelector('[role=alert]')!.textContent=error;
+      dialog.querySelector('form')!.onsubmit=e=>{e.preventDefault();void open(dialog.querySelector('input')!.value);};
+      dialog.querySelector<HTMLButtonElement>('[type=button]')!.onclick=()=>dialog.close();
+      dialog.querySelector('input')!.focus();
+    };
+    if(/^[0-9]{6}$/.test(this.shop.pin))await open(this.shop.pin);else promptPin();
+  }
   private showMatchOptions = false;
   private touchHand?: 'left'|'right';
   private fallbackSeq = 9000;
@@ -262,6 +322,7 @@ class ControllerApp {
       this.roomCode = paramRoom;
     }
 
+    window.setInterval(()=>void this.checkInvites(),20000);
     this.setupLayout();
     this.bindTransport();
     this.bindVisibilityWakeLock();
@@ -290,6 +351,7 @@ class ControllerApp {
       }
       if (status === 'reconnecting' || status === 'disconnected') {
         this.joined = false;
+        this.closeAccount();
         this.sendMoveDir(0);
         this.activeMovePointerId = null;
         this.rtc.close();
@@ -345,6 +407,7 @@ class ControllerApp {
         }
         syncExit(msg.phase);
         this.gameState = msg;
+        if(!msg.setup?.store && (this.accountAuth||this.accountBusy))this.closeAccount();
         this.shop.update(msg);
         // Do not clobber safety/connect/motion/calibration UI while the player is setting up.
         if (this.step === 'ready') {
@@ -1369,7 +1432,7 @@ class ControllerApp {
     const hostControls=!duo && isHost && lobby ? `<section class="phone-menu">
       <div class="menu-heading"><h2>${guest?'Online 1v1':'Match setup'}</h2><span>${this.touchOnly?'Touch':'Motion'} · ${activeMovement}</span></div>
       ${modeTabs}
-      ${settings?.store?`<div class="wallet-row"><button data-shop="Courts">Shop <b>${settings.coins??0} coins</b></button><button data-shop="Locker">Locker</button></div>`:''}
+      ${settings?.store?`<nav class="mobile-library" aria-label="Player menu"><button data-social>Friends</button><button data-profile>Profile</button><button data-shop="Courts">Shop <b>${settings.coins??0}</b></button><button data-shop="Locker">Locker</button></nav>`:''}
       <button id="change-player" class="player-pick" aria-expanded="${this.showMatchOptions}">
         <img class="venue-bg" src="${imageUrl('/courts/'+activeTheme+'.webp')}" alt="">
         <img class="pick-face" crossorigin="anonymous" src="${imageUrl('/portraits/'+activeChar+'.webp')}" alt="">
@@ -1602,9 +1665,16 @@ class ControllerApp {
       ${pauseControls}${phase==='paused'?displayOptions:''}
       ${canCelebrate?`<div class="victory-action">${remote('celebrate','Celebrate · '+rank.celebration)}</div>`:''}
       ${resultControls}
+      ${phase==='result'&&isHost?`<details class="phone-review"><summary>Analysis on TV</summary>
+        <div class="pick-row">${remote('reviewall','All')}${remote('reviewserve','Serves')}${remote('reviewreturn','Returns')}</div>
+        ${duo?remote('reviewnext','Next player or team'):''}</details>`:''}
       <div class="paddle-tools"><button type="button" class="btn btn-outline btn-sm" id="open-tools">${inPlay?'Settings':'Paddle settings'}</button>${inPlayControls}</div>
     `;
 
+    this.mainCardEl.querySelector('[data-social]')?.addEventListener('click',()=>void this.openAccount(true));
+    this.mainCardEl.querySelector('[data-profile]')?.addEventListener('click',()=>void this.openAccount(false));
+    const review=this.mainCardEl.querySelector<HTMLDetailsElement>('.phone-review');
+    if(review)review.ontoggle=()=>this.sendGameMsg({type:'menu_action',action:'remote',command:review.open?'reviewopen':'reviewclose'});
     this.mainCardEl.querySelectorAll<HTMLButtonElement>('[data-shop]').forEach(b=>b.onclick=()=>{
       if(this.gameState)this.shop.open(this.gameState,b.dataset.shop==='Locker'?'Locker':'Courts',
         command=>this.sendGameMsg({type:'menu_action',action:'remote',command}),

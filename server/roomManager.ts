@@ -26,6 +26,9 @@ interface PlayerRecord {
 }
 
 interface RoomRecord {
+  pin:string;
+  pinFailures:number;
+  retryAt:number;
   code: string;
   screenToken: string;
   screenSocket: SocketSender | null;
@@ -60,6 +63,17 @@ export class RoomManager {
   constructor(options: RoomManagerOptions = {}) {
     this.now = options.now ?? (() => Date.now());
     this.randomByte = options.randomByte ?? (() => crypto.randomBytes(1)[0] ?? 0);
+  }
+
+  pairedAccount(code:unknown,token:unknown,pin:unknown){
+    if(typeof code!=='string'||typeof token!=='string'||!token||typeof pin!=='string')return;
+    const room=this.rooms.get(code), player=room?.players.get(1);
+    if(!room?.screenSocket?.sessionKey || !player?.connected || !player.socket || player.token!==token)return;
+    const now=this.now();
+    if(now>=room.retryAt){room.pinFailures=0;room.retryAt=now+60000;}
+    if(room.pinFailures>=5)return;
+    if(room.pin!==pin){room.pinFailures++;return;}
+    return {key:room.screenSocket.sessionKey,room:room.code,screenToken:room.screenToken};
   }
 
   controllerRelaySession(code:unknown,token:unknown) {
@@ -369,6 +383,7 @@ export class RoomManager {
     const code = this.generateUniqueCode();
     const screenToken = crypto.randomUUID();
     const room: RoomRecord = {
+      pin:String(crypto.randomInt(100000,1000000)),pinFailures:0,retryAt:0,
       code,
       screenToken,
       screenSocket: socket,
@@ -382,7 +397,7 @@ export class RoomManager {
     this.rooms.set(code, room);
     this.socketAttachments.set(socket, { role: 'screen', roomCode: code });
     socket.send({
-      type: 'room_created',
+      type: 'room_created',pin:room.pin,
       roomCode: code,
       screenToken,
     });

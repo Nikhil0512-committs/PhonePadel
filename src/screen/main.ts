@@ -17,7 +17,7 @@ import { requestExit, syncExit } from '../ui/exit.js';
 import { rallyStatus, unlockHint } from '../ui/matchDisplay.js';
 import { closeRulebook, ruleButton, openRulebook } from '../ui/rulebook.js';
 import { DoublesClient } from './doublesClient.js';
-import { profile as account, accountLabel, buyItem, saveFinish, showShop, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
+import { api, profile as account, accountLabel, buyItem, saveFinish, showShop, customize, equipped, friendsLabel, watchFriends, showRivals, boot, MatchRecord, showProfile, xp } from './profile.js';
 import { mastery, level, unlockXP } from '../shared/progression.js';
 import { powerDrive, shotPresets } from '../shared/shotPresets.js';
 import './style.css';
@@ -245,7 +245,7 @@ export class PhonePadelScreenApp {
 
   private roomCode = '';
   private qrDataUrl = '';
-  private readonly storePin=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]!%900000);
+  private storePin=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]!%900000);
   private storeReceipt='';
   private storeBusy=false;
   private storeAttempts=0;
@@ -762,6 +762,7 @@ export class PhonePadelScreenApp {
       case 'room_created':
         this.roomCode = msg.roomCode;
         this.screenToken = msg.screenToken;
+        if(msg.pin)this.storePin=msg.pin;
         void this.updateQrCode();
         this.broadcastState();
         this.overlayDirty = true;
@@ -769,6 +770,7 @@ export class PhonePadelScreenApp {
 
       case 'joined':
         this.players = msg.players;
+        if(msg.playerNumber===1)document.querySelectorAll<HTMLDialogElement>('dialog.account-box,dialog.rulebook').forEach(d=>d.close());
         if (this.pausedByDisconnect && msg.playerNumber === 1) {
           this.pausedByDisconnect = false;
           this.overlayDirty = true;
@@ -1303,14 +1305,15 @@ export class PhonePadelScreenApp {
 
   private async storeAction(command:string){
     if(!account || this.storeBusy || this.doubles || (this.phase!=='lobby' && this.phase!=='setup'))return;
-    const [,pin,id,item]=command.split(':');
-    if(!id || !item || this.storeReceipt.startsWith(id+':'))return;
+    const [,pin,id,item]=command.startsWith('signout')?['',command.slice(7),'logout','logout']:command.split(':');
+    if(!id || !item || (item!=='logout' && this.storeReceipt.startsWith(id+':')))return;
     const now=performance.now();
     if(now>=this.storeRetryAt){this.storeAttempts=0;this.storeRetryAt=now+60000;}
     this.storeBusy=true;
     try{
       if(this.storeAttempts>=5)throw Error('Wait a minute before retrying.');
-      if(pin!==this.storePin){this.storeAttempts++;throw Error('Check the TV shop PIN.');}
+      if(pin!==this.storePin){this.storeAttempts++;throw Error('Check the TV PIN.');}
+      if(item==='logout'&&command.startsWith('signout')){await api('logout',{});location.assign('/');return;}
       if(shopPrices.has(item))await buyItem(item);
       else if(/^[0-9]{3}$/.test(item)){
         const gear={paddle:Number(item[0]),trail:Number(item[1]),impact:Number(item[2])};
@@ -1326,7 +1329,24 @@ export class PhonePadelScreenApp {
   }
 
   private remoteOption(command:string) {
-    if(command.startsWith('store:')){void this.storeAction(command);return;}
+    if(command.startsWith('review')){
+      const action=command.slice(6);
+      if(action==='open'){
+        if(this.doubles)this.doubles.action('analysis');
+        else if(this.phase==='result')this.overlayRoot.querySelector<HTMLButtonElement>('#r-analysis')?.click();
+        return;
+      }
+      const dialog=document.querySelector<HTMLDialogElement>('dialog.analysis');
+      if(!dialog)return;
+      if(action==='close'){dialog.close();return;}
+      if(action==='next'){
+        const select=dialog.querySelector('select');
+        if(select){select.selectedIndex=(select.selectedIndex+1)%select.length;select.dispatchEvent(new Event('change'));}
+      }else if(['all','return','serve'].includes(action))dialog.querySelector<HTMLButtonElement>('[data-filter='+action+']')?.click();
+      dialog.scrollTop=0;
+      return;
+    }
+    if(command.startsWith('store:')||command.startsWith('signout')){void this.storeAction(command);return;}
     const setup=this.phase==='lobby'||this.phase==='setup';
     if(command==='celebrate' && !this.doubles){
       if(this.phase==='result' && this.rules.winner===(this.isOnlineGuest?2:1) &&
@@ -1337,7 +1357,9 @@ export class PhonePadelScreenApp {
     else if(command==='graphics' && (setup||this.phase==='paused') && (!this.doubles || this.doubles.showMenu))this.courtScene.nextGraphics();
     else if(this.doubles)this.doubles.remote(command);
     else if(setup && !this.isOnlineGuest){
-      if(command==='duo')this.openDoubles();
+      if(/^challengeJoin[A-Z]{4}$/.test(command)&&!this.guestConnected && command.slice(13)!==this.roomCode)
+        this.joinOnlineMatch(command.slice(13));
+      else if(command==='duo')this.openDoubles();
       else if(command==='cycle' && this.mode==='match')this.cycleRivalCharacter();
       else if(this.mode==='online_1v1'){
         if(/^join[A-Z]{4}$/.test(command) && command.slice(4)!==this.roomCode && !this.guestConnected)
@@ -3392,10 +3414,13 @@ export class PhonePadelScreenApp {
         status:this.guestJoinError || (isGuest&&!this.guestHostConnected?'Waiting for host':this.guestBanner),graphics:this.courtScene.graphicsMode,sound:!this.audio.isMuted(),
         voice:'Off',busy:!!this.guestConnected};
     this.doubles?.phoneState(msg);
-    if (this.exitButton && this.exitPhase !== msg.phase) {
+    if (this.exitButton) {
+      const paired=this.players.some(p=>p.slot===1 && p.connected);
+      document.body.classList.toggle('display-only',paired);
+      if(this.exitPhase==='result'&&msg.phase!=='result')document.querySelector<HTMLDialogElement>('dialog.analysis')?.close();
       this.exitPhase = msg.phase;
       syncExit(msg.phase);
-      this.exitButton.hidden = msg.phase==='lobby' || msg.phase==='setup';
+      this.exitButton.hidden = paired || msg.phase==='lobby' || msg.phase==='setup';
       this.exitButton.textContent = msg.phase==='result' ? 'Lobby' : 'Exit';
     }
     if(msg.setup && account){
@@ -4499,9 +4524,10 @@ export class PhonePadelScreenApp {
       this.overlayRoot.innerHTML=`
         <div class="overlay-backdrop"><section class="screen-hub ${ready?'paired':''}">
           <header><strong>${GAME_CONFIG.appName}</strong><nav>
+            ${linked?`<span class="tv-wallet">${account?account.name+' · '+(account.coins??0)+' coins · TV PIN '+this.storePin:'Practice'} · Use your phone</span>`:`
             <button class="chip-btn" data-account>${accountLabel()}</button>
             <button class="chip-btn" data-rivals>${friendsLabel()}</button>
-            ${ready&&account?`<span class="tv-wallet">${account.coins??0} coins · Shop PIN ${this.storePin}</span>`:`${account?`<button class="chip-btn" data-shop>Shop · ${account.coins??0} coins</button>`:''}
+            ${account?`<button class="chip-btn" data-shop>Shop · ${account.coins??0} coins</button>`:''}
             <button class="chip-btn" data-customize>Customize</button>${ruleButton}`}
           </nav></header>
           <div class="screen-pair">
@@ -4561,7 +4587,7 @@ export class PhonePadelScreenApp {
           <div class="panel-card narrow" style="width:min(620px,100%)">
             <div class="section-label">${myName} vs ${oppName} · ${this.ruleset === 'padel_walls' ? 'Padel Glass' : 'Classic'} · To ${this.targetScore} · Win by 2</div>
             <h2 style="margin:0;font-size:3rem;color:${won ? '#38e29d' : '#ff6b4a'}">${won ? 'You Win!' : `${oppName} Wins`}</h2>
-            <button class="profile-link" data-account id="xp-result"></button>
+            <span class="profile-link" id="xp-result"></span>
             ${unlockHint(xp())}
             ${isOnline ? `<div class="lobby-pill">${this.bestOf===1?'Rematch series':'Best of '+this.bestOf} · You ${myWins} – ${rivalWins} Rival · ${complete?(myWins>rivalWins?'Series won!':'Series lost'):serveNext?'You serve next':'Rival serves next'}</div>` : ''}
             <div class="xp-line"><span>Level ${level(xp())}</span><div><i style="width:${xp()%100}%"></i></div>${xp()%100} / 100 XP</div>
