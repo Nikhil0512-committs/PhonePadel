@@ -11,7 +11,7 @@ export const passives:Record<CharacterId,string>={
   ryan:'Precision · Sweet spots save an extra 0.5 energy',
   marcus:'Heavy hitter · Smashes cost 25% less energy',
   kai:'Quick hands · Volleys cost 25% less energy',
-  mira:'Second wind · Recover 20% more between rallies',
+  mira:'Second wind · Recover 20% faster between rallies',
   rowan:'Iron will · Lose less speed while energy lasts',
   nia:'Soft hands · Dinks and drops cost 30% less energy',
   zane:'Quick pivot · Brake faster on direction changes',
@@ -22,7 +22,7 @@ export const passives:Record<CharacterId,string>={
 export class Stamina {
   private remaining: number;
   private sweetChain=false;
-  private effort=0;
+  private burstCost=0;
   private restBudget=0;
   private leaderScore=0;
   private pointEffort=0;
@@ -52,23 +52,23 @@ export class Stamina {
     return 1-.8*strain+resist;
   }
 
-  private spend(effort:number) {
-    // Side-outs share the lasting cost of play toward the next leading
-    // point. Each rally also taxes a short-term reserve. Integrating the
-    // difference of x/(x+k) keeps both charges independent of frame rate.
-    const lasting=1.12*3.5*effort/((this.pointEffort+3.5)*(this.pointEffort+effort+3.5));
-    const burst=.22*6*effort/((this.effort+6)*(this.effort+effort+6));
+  private spend(effort:number,seconds=0) {
+    // Limit cumulative match fatigue across side-outs with 1.25*x/(x+6.5).
+    // Short-term fatigue keeps accumulating even late in a long exchange.
+    const lasting=1.25*6.5*effort/((this.pointEffort+6.5)*(this.pointEffort+effort+6.5));
+    const burst=.04*seconds+.018*effort;
     this.pointEffort+=effort;
-    this.effort+=effort;
+    this.burstCost+=burst;
     this.remaining=Math.max(0,this.remaining-this.pointCost*(lasting+burst));
     this.restBudget=0;
   }
 
   endRally(leaderScore:number) {
-    // Recover part of the burst only. Idle spectators pay nothing.
-    this.restBudget=this.pointCost*.18*(this.character==='mira'?1.2:1)*this.effort/(this.effort+6);
+    // Catch your breath between points. Even a marathon exchange can't
+    // refund more energy than a normal break allows.
+    this.restBudget=this.pointCost*Math.min(.7,this.burstCost)*(this.character==='mira'?.94:.9);
     this.sweetChain=false;
-    this.effort=0;
+    this.burstCost=0;
     if(leaderScore>this.leaderScore){
       this.leaderScore=leaderScore;
       this.pointEffort=0;
@@ -94,12 +94,12 @@ export class Stamina {
     // Sprint effort rises above jogging pace. Use distance over time so a
     // high refresh rate doesn't charge more energy for the same movement.
     const sprint=Math.max(0,metres-4*seconds);
-    this.spend(.65*seconds+(.88*metres+.32*sprint)*(this.character==='maya'?.88:1));
+    this.spend(.65*seconds+(.88*metres+.32*sprint)*(this.character==='maya'?.88:1),seconds);
   }
 
   rest(seconds:number) {
     // A finite break allowance prevents farming stamina by delaying serves.
-    const recovered=Math.min(this.restBudget,seconds*this.pointCost*(this.character==='mira'?.18:.15));
+    const recovered=Math.min(this.restBudget,seconds*this.pointCost*(this.character==='mira'?.42:.35));
     this.remaining=Math.min(this.max,this.remaining+recovered);
     this.restBudget-=recovered;
   }

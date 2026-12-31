@@ -188,3 +188,33 @@ it('restores energy for consecutive perfect shots by Aria only within a rally',(
   m.contact(.75,'drive',true);
   expect(m.speedFactor).toBeLessThan(next);
 });
+
+it.each([5,7,11])('keeps draining during a long live rally to %i before any score changes',target=>{
+  for(const id of ['jake','rex'] as const){
+    const m=new Stamina(id,target);
+    for(let segment=0;segment<5;segment++){
+      const before=m.percent,pace=m.speedFactor;
+      for(let frame=0;frame<360;frame++) m.rally(1/120,3/120);
+      expect(m.percent).toBeLessThan(before);
+      expect(m.speedFactor).toBeLessThan(pace);
+    }
+    const live=m.percent;
+    m.endRally(0);
+    expect(m.percent).toBe(live);
+    m.rest(2);
+    expect(m.percent).toBeGreaterThan(live);
+  }
+});
+
+it('charges running and powerful contacts more even late in the same rally',()=>{
+  const wait=new Stamina('jake'),run=new Stamina('jake'),drive=new Stamina('jake');
+  for(const m of [wait,run,drive]) m.rally(10,30);
+  const before=wait.percent;
+  wait.rally(3,0);
+  run.rally(3,18);
+  drive.rally(3,18);
+  drive.contact(1,'smash');
+  expect(wait.percent).toBeLessThan(before);
+  expect(run.percent).toBeLessThan(wait.percent);
+  expect(drive.speedFactor).toBeLessThan(run.speedFactor);
+});
