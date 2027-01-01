@@ -37,9 +37,22 @@ The Node server serves the TV and controller pages and handles WebSocket connect
 
 The server retries failed account startup with increasing delays capped at about one minute. After an interrupted query it checks the existing pool with SELECT 1. It never replays a write. A lost connection during a match can still affect XP or unsaved progress. Active rooms are in memory and cannot survive a full process restart.
 
-Production pages include a warming screen. After a successful visit, the service worker can also supply it locally when a navigation takes longer than 4.5 seconds, returns a server error or loses connectivity. It keeps the original URL including the room code. A first visit can still receive the hosting provider's own error page before any game code has loaded. Automatic retries are bounded and only run during startup or while reconnecting. Retry now starts another attempt. There is no external keep-alive service.
+Production pages include a warming screen. After a successful visit, the service worker can also supply it locally when a navigation takes longer than 4.5 seconds, returns a server error or loses connectivity. It keeps the original URL including the room code. A first visit can still receive the hosting provider's own error page before any game code has loaded. Automatic retries are bounded and only run during startup or while reconnecting. Retry now starts another attempt.
 
 Run npm run build before checking recovery locally. Visit the homepage, wait for the service worker to activate, stop the local web process, and navigate to /controller/?room=ABCD in the same browser. Restart the process and verify the original URL resumes without a manual reload.
+
+## Production health monitoring
+
+[Cron-job.org](https://console.cron-job.org/jobs) schedules two daily GET jobs for [the public health endpoint](https://phonepadel.onrender.com/healthz). Both jobs use UTC. Together they cover 11:30 AM through 11:30 PM India time at ten-minute intervals, including both endpoints.
+
+| Job | UTC expression | India time | Checks per day |
+| --- | --- | --- | --- |
+| PhonePadel · Peak hours | `*/10 6-17 * * *` | 11:30 AM through 11:20 PM | 72 |
+| PhonePadel · 11:30 PM IST | `0 18 * * *` | 11:30 PM | 1 |
+
+Failure alerts are enabled after one failed execution. Review execution history for actual times, status codes and gaps. A successful HTTP check can still have `accountsReady: false`. For reports of intermittent 502s, compare the request time and ID with Render logs and service events. These checks can miss errors between requests. The service may sleep overnight.
+
+The previous [GitHub workflow](.github/workflows/health.yml) is disabled in Actions. Keep it disabled while Cron-job.org handles the schedule. The live jobs are managed externally and changing this file does not update them.
 
 ## Deploy on Render
 
