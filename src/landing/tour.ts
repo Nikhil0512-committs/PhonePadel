@@ -19,7 +19,7 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
     [.45,2.28,2.9],[2.1,2.6,4.5],         // opposite player
     [9,11,17],[10,13,20],
     [8,10,16],[-6,9,17],
-    [-10,4,3],[-11,4,2],                  // pull back into orbit
+    [-10,4,3],[-11,4,2],                  // pull back for the final serve
   ]);
   const gaze=curve([
     [0,1,-.65],[0,1.3,0],[.6,1.25,0],
@@ -78,13 +78,14 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
     state.position=progress*12;
     const enter=smooth(clamp(progress*12));
     const small=mobile.matches;
+    const sweep=small||i%2?0:Math.sin(t*Math.PI)**4;
     if(painted!==scroll){
       painted=scroll;
       fig.style.setProperty('--controls',String(1-smooth(clamp((scroll-lead)/(h*.42)))));
       fig.classList.toggle('passed',scroll-lead>=h*.42);
       // Sweep through the full window between chapters, returning to the
       // reading column at each stop without intercepting wheel or touch input.
-      const sweep=small||i%2?0:Math.sin(t*Math.PI)**4;
+      bar.style.setProperty("--tour",String(progress));
       const scale=1+sweep*.42+enter*((small?Math.min(.3*vh/h,vw/w):Math.min(.535*vw/w,.82*vh/h))-1);
       const x=left+(vw*(small?.5:.747)-w*scale/2-left)*enter-sweep*vw*.15;
       const sy=(top-lead)*(1-enter)+(vh*(small?.16:.46)-h*scale/2)*enter;
@@ -102,6 +103,8 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
     route.getPoint(progress,pos);gaze.getPoint(progress,target);
     camera.position.lerp(pos,enter);
     camera.lookAt(look.lerp(target,enter));
+    // Bank into the fly-through, level out before each reading stop.
+    if(sweep)camera.rotateZ(.084*sweep*Math.cos(i*Math.PI/2));
     return scroll!==y;
   }
   return {update,state,pause:bar.querySelector('button')!};

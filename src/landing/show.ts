@@ -1,3 +1,4 @@
+import { signaturePaddle } from './paddle.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GAME_CONFIG } from '../shared/config.js';
@@ -46,19 +47,9 @@ function pickle(){
 export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=>void){
   const root=new T.Group();
   root.position.z=-10;camera.add(root);
-  const giant=pickle(),rings=new T.Group(),device=new T.Group(),podium=new T.Group();
-  root.add(giant,rings,device,podium);
-  for(let j=0;j<5;j++){
-    const ring=new T.Mesh(new T.TorusGeometry(3.24+j*.29,j===0?.021:.009,6,128,PI*1.72),basic([0x90faff,0x477ced,0x8258fb,0xa77bff,0x354eda][j]!));
-    ring.rotation.x=1.31+j*.051;ring.rotation.z=j*1.6;rings.add(ring);
-  }
-  const sparks=new T.BufferGeometry(),coords=[];
-  for(let i=0;i<650;i++){
-    const r=3.25+1.4*sin(i*8.5)*cos(i*87);
-    coords.push(r*cos(i),r*.23*sin(i)+.25*cos(i*4.1),r*sin(i));
-  }
-  sparks.setAttribute('position',new T.Float32BufferAttribute(coords,3));
-  rings.add(new T.Points(sparks,new T.PointsMaterial({size:.026,color:0xc7fcff})));
+  const ball=pickle(),kit=new T.Group(),device=new T.Group(),podium=new T.Group();
+  const hero=signaturePaddle();
+  kit.add(hero,ball);root.add(kit,device,podium);
 
   const screen=document.createElement('canvas');screen.width=384;screen.height=768;
   const ctx=screen.getContext('2d')!;
@@ -69,7 +60,8 @@ export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=
   ctx.lineWidth=3;
   for(let j=0;j<4;j++){ctx.strokeStyle='#a5eaff40';ctx.beginPath();ctx.arc(192,390,80+j*27,0,PI*2);ctx.stroke();}
   ctx.save();ctx.translate(192,390);ctx.rotate(.46);ctx.fillRect(-12,18,24,90);
-  ctx.beginPath();ctx.roundRect(-63,-94,126,145,37);ctx.fill();ctx.restore();
+  ctx.beginPath();ctx.roundRect(-63,-94,126,145,37);ctx.fill();
+  ctx.fillStyle='#101a34';ctx.font='italic 1000 92px Arial';ctx.fillText('P',-2,8);ctx.restore();
   ctx.fillStyle='#fff';ctx.font='bold 27px Arial';ctx.fillText('Ready to swing',192,641);
   ctx.fillStyle='#b4d0ff';ctx.fillRect(110,724,164,6);
   const map=new T.CanvasTexture(screen);map.colorSpace=T.SRGBColorSpace;
@@ -84,11 +76,9 @@ export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=
   const display=new T.Mesh(new T.PlaneGeometry(2.28,4.61),new T.MeshBasicMaterial({map}));
   display.position.z=.19;phone.add(display);
   box(phone,.55,.12,.04,2.12,.204,0x000000,.02);
-  box(paddle,2.68,3.37,.32,.69,0,lime,.16);
-  box(paddle,2.5,3.2,.35,.69,0,0x151d38,.17);
-  for(let i=0;i<3;i++)box(paddle,1.44,.17,.03,.88-i*.32,.18,lime,.01).rotation.z=.42;
-  box(paddle,.44,1.77,.4,-1.74,0,0x253362,.16);
-  for(let j=0;j<10;j++)box(paddle,.46,.058,.42,-1.05-j*.158,0,j===9?lime:0x465476,.026);
+  const demoPaddle=hero.clone();
+  demoPaddle.scale.setScalar(.88);
+  paddle.add(demoPaddle);
   const model=new T.Group();
   podium.add(model);
   const base=new T.Mesh(new T.CylinderGeometry(2,1.85,.3,64),new T.MeshStandardMaterial({color:0x182248}));
@@ -139,7 +129,7 @@ export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=
   let launch=0,launched=false,swipe=2,strike=2,smash=2,previous=0;
   const launchBtn=stage.querySelector<HTMLButtonElement>('.launch')!;
   function fire(){
-    launched=!launched;launchBtn.textContent=launched?'Ball view ↺':'Launch ball ↗';wake();
+    launched=!launched;launchBtn.textContent=launched?'Paddle view ↺':'Serve now ↗';wake();
   }
   launchBtn.onclick=fire;
   document.querySelector<HTMLButtonElement>('.demo')!.onclick=()=>{swipe=0;wake();};
@@ -147,7 +137,7 @@ export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=
   document.querySelector<HTMLButtonElement>('.replay')!.onclick=()=>{smash=0;wake();};
   const sceneState={court:1,active:false,fire,launched:()=>launched};
   function update(p:number,dt:number,clock:number,turn:number,tilt:number,reduce:boolean){
-    if(reduce){stage.classList.remove("show-ball","in-court");root.visible=false;sceneState.court=1;sceneState.active=false;return;}
+    if(reduce){stage.classList.remove("show-kit","in-court");root.visible=false;sceneState.court=1;sceneState.active=false;return;}
     root.visible=true;
     if(p>=10.55&&previous<10.55)smash=0;
     previous=p;
@@ -157,19 +147,27 @@ export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=
     const demo=ease((p-.72)*3.6)*ease((2.72-p)*1.8),show=windowAt(p,4.38,6.72);
     const end=ease((p-10.45)*1.8);
     const flight=ease((smash-.32)/.65);
-    const impact=sin(PI*ease((smash-.32)/.45));
     document.getElementById('finish')!.classList.toggle('hit',flight>.42);
-    sceneState.court=intro*(1-demo)*(1-show)*(1-end*flight);
+    sceneState.court=intro*(1-demo)*(1-show)*(1-ease(end*flight/.62));
     sceneState.active=launch!==Number(launched)||swipe<1.2||strike<1.3||smash<1.4;
-    const size=1-ease((intro-.43)/.57);
-    giant.visible=size>.002||end*flight>.001;
-    giant.scale.setScalar(2.13*(size*(1+intro*1.25)+end*flight));
-    giant.rotation.set(.44+tilt*.35,turn*2+clock*.51+intro*5+flight*4,.33);
-    giant.position.set(-intro*size*1.95+end*(1-flight)*1.25,.16*sin(clock*1.4)+.16+intro*size*2+end*(1-flight),end*impact*3.6);
-    rings.visible=giant.visible||show>.01;
-    rings.scale.setScalar(Math.max(size,end*flight,show*.86));
-    rings.rotation.set(.06*sin(clock*.4),.05,-.39+.08*cos(clock*.5));
-    rings.position.y=show*-1.68;
+    // Wind up, strike, then carry the eye down to the court.
+    const opening=1-ease((intro-.28)/.69);
+    const closing=ease((end*flight-.52)/.48);
+    const size=Math.max(opening,closing);
+    kit.visible=size>.001;
+    if(kit.visible){
+      const hit=ease((intro-.1)/.36);
+      kit.position.set(.24+hit*1.8*opening,.23+.08*sin(clock*1.8),-intro*opening*2);
+      kit.scale.setScalar(size*(.96-.04*Math.min(1,Math.abs(turn))));
+      kit.rotation.set(.08+tilt*.13,turn*2.94,-.04*tilt);
+      hero.position.set(.25,.09,0);
+      hero.rotation.set(.19+.09*sin(clock*1.25),-.49+.23*sin(clock*.84)+hit*1.2*opening,
+        -.58+.065*cos(clock*1.45)+(.22*sin(intro*PI*2)-hit*.85)*opening,'ZXY');
+      ball.scale.setScalar(.575);
+      ball.rotation.set(.38+clock*.34,clock*.92+intro*6,.45);
+      ball.position.set(-1.79+.12*sin(clock*1.7)+opening*(1.9*sin(hit*PI)-hit*2.5),
+        .41+.3*cos(clock*1.7)+opening*hit*1.36,1.17+opening*(2*sin(hit*PI)-hit*4));
+    }
     device.visible=demo>.01||end>0&&smash<.67;
     if(end>0&&device.visible){
       const swing=ease(smash/.48);
@@ -180,11 +178,13 @@ export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=
     }else if(device.visible){
       const beat=sin(PI*Math.min(1,swipe));
       const morph=Math.max(beat,ease((p-1.32)*1.72),ease(Math.abs(turn)*1.64));
-      device.scale.setScalar(demo);
-      device.rotation.set(.03+tilt*.25,-.34+turn*.8+sin(clock)*.24+morph*PI*2,-.19+.15*sin(clock*.75)-beat*.56);
+      device.scale.setScalar(demo*(1+.08*sin(morph*PI)));
+      const lean=(-.34+turn*.8+sin(clock)*.24)*cos(morph*PI)**2;
+      device.rotation.set(.03+tilt*.25,lean+morph*PI,-.19+.15*sin(clock*.75)-beat*.56,'ZXY');
       device.position.set(beat*.86,.1*sin(clock*2),0);
-      phone.scale.setScalar(Math.max(.001,1-morph));paddle.scale.setScalar(Math.max(.001,morph));
-      phone.visible=morph<.99;paddle.visible=morph>.01;
+      // Swap silhouettes edge-on, with the grip growing out of the phone.
+      phone.scale.setScalar(1);paddle.scale.setScalar(.88+.12*ease((morph-.5)*2));
+      phone.visible=morph<.5;paddle.visible=!phone.visible;
     }
     podium.visible=show>.001;
     if(p>3.65&&p<6.8&&requested!==stage.dataset.player)void load(stage.dataset.player!);
@@ -208,7 +208,7 @@ export function createShow(camera:T.PerspectiveCamera,stage:HTMLElement,wake:()=
       }
       dots.instanceMatrix.needsUpdate=true;
     }
-    stage.classList.toggle('show-ball',intro<.8||end>.64||show>.5);
+    stage.classList.toggle('show-kit',intro<.8||end>.64||show>.5);
     stage.classList.toggle('in-court',intro>=.8&&p<.5);
   }
   return {update,sceneState};

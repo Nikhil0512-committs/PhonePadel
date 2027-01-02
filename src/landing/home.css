@@ -102,7 +102,6 @@ html{scroll-behavior:smooth}
 header{height:86px}
 .hero{padding-block:clamp(32px,4vw,80px);min-height:min(800px,calc(94svh - 86px))}
 .hero:before{inset:-86px calc(50% - 50vw) 0;background:radial-gradient(ellipse at 77% 50%,#30306a 0,transparent 42%),radial-gradient(ellipse at 11% 92%,#07363e80,transparent 54%),#070f20}
-.hero:after{content:"";position:absolute;z-index:-1;inset:0 -4% 0 35%;background:radial-gradient(#a9d8ff55 1px,transparent 1.7px) 2px 8px/67px 83px,radial-gradient(#ffcaff66 1px,transparent 1.5px) 9px 4px/123px 143px;mask-image:radial-gradient(ellipse,#000 10%,transparent 79%)}
 h1{font-size:clamp(50px,6.04vw,99px);letter-spacing:-.074em}
 .pitch{position:relative;z-index:1}
 .pitch p{max-width:40ch}
@@ -113,7 +112,7 @@ figure{background:none;border:none;border-radius:0;overflow:visible;box-shadow:n
 .court.live .view{opacity:0;pointer-events:none}
 .court canvas{position:absolute;touch-action:pan-y;cursor:grab}
 .court canvas:active{cursor:grabbing}
-.sun,.freeze,.spin-hint{display:none}
+.freeze,.spin-hint{display:none}
 .live .freeze,.live .spin-hint{display:flex;align-items:center;position:absolute;z-index:1;bottom:4%}
 .live .freeze{left:5%;justify-content:center;font-size:15px;width:42px;height:42px;background:#0c172cc2;border:1px solid #abc2ff55;border-radius:50%}
 .court.live canvas:focus-visible{outline-offset:-14px;border-radius:26px}
@@ -129,7 +128,6 @@ figcaption button,.primary,.roster button,.tiles img{transition:transform .23s e
  .pitch p{margin:auto}
  .pitch .kicker,.actions{justify-content:center}
  figure{width:min(100%,660px);margin:auto;text-align:left}
- .hero:after{inset:40% 0 0}
 }
 @media(max-width:590px){
  header{height:70px}
@@ -152,13 +150,6 @@ figcaption button,.primary,.roster button,.tiles img{transition:transform .23s e
  radial-gradient(ellipse at 60% 36%,#ff5eac52,transparent 42%),
  radial-gradient(ellipse at 45% 55%,#4053cc94,transparent 60%),
  radial-gradient(#c8f7ff99 .75px, transparent 1px) 0 0/43px 47px,radial-gradient(#ffe8ffa1 1px, transparent 1.5px) 12px 13px/103px 73px}
-.live .sun{display:block;position:absolute;width:43%;aspect-ratio:1;right:14%;top:10%;border-radius:50%;transform:rotate(-21deg);
- background:radial-gradient(circle at 35% 79%,#12193e 13%,#34225d 44%,transparent 72%),
- repeating-linear-gradient(175deg,#ffefdd18 0%,transparent .8%,#83245a14 2.8%,transparent 4%),
- linear-gradient(#fff5cb,#ff8693 16%,#e84e95 36%,#552581 61%);
- box-shadow:inset -5px 6px 10px -6px #ffffdc,0 -5px 22px -4px #ff9ba0,0 -12px 78px #ff59834d}
-.sun i,.sun:before{content:'';position:absolute;inset:40% -40%;border-radius:50%;border:2px solid #ffe1bfaa;box-shadow:0 0 0 3px #fface455,0 0 0 6px #f398cd66,0 0 0 10px #ee99cd44,0 0 0 14px #ffa88022,0 0 0 16px #ffcccf44,0 0 26px #ec77cb;clip-path:inset(50% -12% -100%)}
-.sun:before{clip-path:polygon(-10% -70%,110% -70%,110% 51%,77% 51%,77% -70%,23% -70%,23% 51%,-10% 51%)}
 [data-arena=royal] .cosmos{filter:hue-rotate(-107deg)}
 [data-arena=volcano] .cosmos{filter:hue-rotate(43deg)}
 .live .fly{display:flex;align-items:center;gap:9px;position:absolute;z-index:1;bottom:4%;right:3%;border-radius:28px;background:#0c172ce0;border:1px solid #abc2ff66;padding:0 17px;height:42px;font-size:14px;font-weight:750;color:white}
@@ -230,9 +221,6 @@ figcaption button,.primary,.roster button,.tiles img{transition:transform .23s e
 .live .launch:hover,#app:has(.live) .motion-only:hover{background:var(--lime);color:var(--ink)}
 .live .launch{position:absolute;right:3%;bottom:4%;z-index:2;opacity:var(--controls,1)}
 .live .fly,.passed .launch{display:none}
-.show-ball .cosmos .sun{opacity:0}
-.cosmos .sun{transition:opacity .36s}
-.live.show-ball .cosmos{background:radial-gradient(ellipse,#a7fd543a,transparent 49%),radial-gradient(ellipse at 62% 46%,#354baf,transparent 68%)}
 .live .chapters:not([hidden]){gap:0}
 .chapters a,.chapters button{padding:10px}
 .demo{margin-bottom:22px}
@@ -246,11 +234,10 @@ figcaption button,.primary,.roster button,.tiles img{transition:transform .23s e
  .live .journey.away canvas{pointer-events:auto;cursor:grab}
  .journey.away{pointer-events:none}
  .journey.away canvas{clip-path:inset(8% 9%)}
- .live .journey:not(.away) canvas{mask-image:radial-gradient(ellipse closest-side,#000 75%,transparent)}
+
  #app:has(.live) .block{position:relative;z-index:1}
  .live .chapters:not([hidden]){left:74%}
  #app:has(.live) .hero:before{background:none}
- #app:has(.live):before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(#9cb9ff88 1px, transparent 1.5px) 8px 8px/141px 131px,radial-gradient(#97bfff55 .8px,transparent 1px) 2px 17px/59px 67px;mask-image:linear-gradient(90deg,#0003,#000)}
  #app:has(.live) .pitch,#app:has(.live) header{z-index:3;position:relative}
 }
 @media(max-width:980px){
@@ -303,3 +290,29 @@ figcaption button,.primary,.roster button,.tiles img{transition:transform .23s e
   .live .journey.away canvas{clip-path:inset(0 3% 10%)}
  }
 }
+
+/* Court lighting and diagonal service lines behind the gear. */
+.live.show-kit .cosmos{
+ background:radial-gradient(ellipse at 62% 42%,#6985ffaf,transparent 47%),radial-gradient(ellipse at 36% 58%,#10548599,transparent 52%);
+}
+.show-kit .cosmos:after{
+ content:"";position:absolute;inset:0;
+ background:linear-gradient(124deg,transparent 40%,#99ccff42 40.1%,transparent 40.3% 42%,#99ccff30 42.1%,transparent 42.2% 61%,#99ccff45 61.1%,transparent 61.35%),
+ linear-gradient(19deg,transparent 32%,#99ccff33 32.1%,transparent 32.4%);
+}
+.live.show-kit .journey:not(.away) canvas{mask-image:none}
+@media(prefers-reduced-motion:no-preference){
+ @supports(animation-timeline:view()){
+  .steps article,.modes article,.tiles button,#faq details{
+   animation:arrive linear backwards;animation-timeline:view();animation-range:entry 0% entry 70%;
+  }
+  @keyframes arrive{from{opacity:.3;transform:perspective(800px) translateY(24px) rotateX(-9deg)}to{opacity:1;transform:none}}
+ }
+}
+@media(max-width:590px){.in-court .spin-hint{display:none}}
+.chapters:after{content:"";position:absolute;top:calc(100% + 7px);left:6%;width:88%;height:2px;background:var(--lime);transform-origin:left;transform:scaleX(var(--tour,0));pointer-events:none}
+@media(max-width:980px){
+ .hero{gap:42px}
+}
+@media(max-width:360px){.live .spin-hint{font-size:0}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

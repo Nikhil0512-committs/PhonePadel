@@ -32,15 +32,15 @@ app.innerHTML = `
     </div>
     <figure>
       <div class="court"><img class="view" crossorigin="anonymous" src="${imageUrl(`/courts/tokyo.webp`)}" alt="Neon Tokyo pickleball court in PhonePadel" fetchpriority="high" width="1920" height="1320">
-      <div class="journey"><div class="cosmos" aria-hidden="true"><span class="sun"><i></i></span></div></div>
+      <div class="journey"><div class="cosmos" aria-hidden="true"></div></div>
       <div class="chapters" hidden>
         <a href="#how">Setup</a><a href="#modes">Modes</a><a href="#players">Players</a><a href="#arenas">Arenas</a><a href="#faq">FAQ</a><a href="#finish">Play</a>
         <button aria-label="Pause rally">Ⅱ</button>
       </div>
-      <button class="launch">Launch ball ↗</button>
+      <button class="launch">Serve now ↗</button>
       <button class="fly" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="4"/></svg><span>Courtside</span></button>
       <button class="freeze" aria-label="Pause rally">Ⅱ</button>
-      <span class="spin-hint"><svg aria-hidden="true" width="22" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 14C-3 12 0 4 12 4s15 8 5 10M19 10l-3 4 5 2"/></svg>Drag to spin</span></div>
+      <span class="spin-hint"><svg aria-hidden="true" width="22" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 14C-3 12 0 4 12 4s15 8 5 10M19 10l-3 4 5 2"/></svg>Drag to rotate</span></div>
       <figcaption><div aria-live="polite"><small>Featured court <span id="number">01 / 09</span></small><strong id="court-name">Neon Tokyo</strong></div>
         <button aria-label="Previous court" data-step="-1">←</button><button aria-label="Next court" data-step="1">→</button>
       </figcaption>
