@@ -1,3 +1,5 @@
+import { duration } from './opening.js';
+import { createRally, landing } from './rally.js';
 import { createOrbits } from './orbits.js';
 import { createShow } from './show.js';
 import { createTour } from './tour.js';
@@ -11,6 +13,7 @@ const white='#fcffff',ink='#12142e',yellow='#ecff37';
 const limit=(v:number,r:number)=>Math.max(-r,Math.min(r,v));
 
 export function mountCourt(stage:HTMLElement,index:number){
+  const compact=matchMedia('(max-width:980px)');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'});
   const canvas=renderer.domElement;
@@ -82,20 +85,6 @@ export function mountCourt(stage:HTMLElement,index:number){
     map:new T.CanvasTexture(surface),transparent:true,depthWrite:false,opacity:.74,
   }));
   glaze.rotation.x=-PI/2;glaze.position.y=.044;world.add(glaze);
-  const debris=new T.Group();
-  const stars:number[]=[];
-  for(let j=0;j<460;j++){
-    const a=j*2.39996,r=11+(j%17);
-    stars.push(cos(a)*r,12*sin(89*j),sin(a)*r);
-  }
-  const dust=new T.BufferGeometry();
-  dust.setAttribute('position',new T.Float32BufferAttribute(stars,3));
-  debris.add(new T.Points(dust,new T.PointsMaterial({color:0xb5deff,size:.118,map:flare,transparent:true,depthWrite:false})));
-  for(let j=0;j<26;j++){
-    const a=j*2.39996,w=.13+.47*(j%5)/5;
-    part('rock',j%3?'#494284':'#8859b5',10.5*cos(a),2.6*sin(35*j)-.5,6.8*sin(a),w,w*1.31,w,false,a,j);
-  }
-  debris.add(batch());world.add(debris);
   function arena(id:number){
     const city=id===0||id===7,royal=id===1;
     const accent=['#4df4ff','#ffda81','#ff733b','#ffadcf','#98fbff','#ab92ff','#47ffdd','#ffa46a','#93ff31'][id]!;
@@ -274,36 +263,61 @@ export function mountCourt(stage:HTMLElement,index:number){
   const reduced=()=>motion.matches;
   let visible=true,paused=reduced(),drag=false,start=0,angle=0,aim=0,tilt=0,goal=0;
   let frame=0,last=0,clock=.37,transition=1;
+  const introControl=document.querySelector<HTMLButtonElement>('.intro-control')!;
+  let trailer=reduced()||window.scrollY>0||location.hash?duration:0;
+  function skip(){trailer=duration;}
+  introControl.onclick=()=>{
+    if(trailer<duration)skip();
+    else{
+      rally.restart();trailer=0;zoom=0;inside=false;
+      fly.setAttribute('aria-pressed','false');
+      fly.querySelector('span')!.textContent='Courtside';
+    }
+    if(paused)pause.click();
+    last=0;wake();
+  };
   const fly=stage.querySelector<HTMLButtonElement>('.fly')!;
   let inside=false,zoom=0,intro=reduced()?1:0;
   fly.onclick=()=>{
-    if(!show.sceneState.launched()&&!reduced())show.sceneState.fire();
+    skip();
     inside=!inside;
     fly.setAttribute('aria-pressed',String(inside));
     fly.querySelector('span')!.textContent=inside?'Orbit view':'Courtside';
     aim=goal=0;last=0;wake();
   };
   const point=new T.Vector3(),look=new T.Vector3(),center=new T.Vector3(0,.6,0);
+  const skyline=document.querySelector<HTMLElement>(".skyline")!;
+  const waterfront=skyline.lastElementChild as HTMLElement;
   const tour=createTour(stage,canvas,wake);
   const show=createShow(camera,stage,wake);
   const islands=createOrbits(camera,canvas);
   let selected=index;
   let board:T.Group;
   let quality=1,slow=0,good=0;
-  function path(t:number){
-    const leg=Math.floor(t),u=t-leg,s=leg%2?-1:1;
-    // Parabolic flights meet at the same height on both sides of the bounce.
-    const contact=1.46,low=.25,land=.76,gravity=10;
-    const y=u<land
-      ? contact+(low-contact)*u/land+gravity*u*(land-u)
-      : low+(contact-low)*(u-land)/(1-land)+gravity*(u-land)*(1-u);
-    return point.set((u*2-1)*4.57*s,y,1.4*s*(1-2*u));
-  }
+  const rally=createRally();
+  const finish=document.querySelector<HTMLElement>('#finish')!;
+  const headline=finish.querySelector<HTMLElement>('.kicker')!;
+  const replay=finish.querySelector<HTMLButtonElement>('.replay')!;
+  function fire(){skip();if(paused)pause.click();rally.fire();wake();}
+  function replayFinal(){if(paused)pause.click();rally.replay();wake();}
+  stage.querySelector<HTMLButtonElement>('.launch')!.onclick=fire;
+  replay.onclick=replayFinal;
+  const ring=new T.Mesh(new T.RingGeometry(.89,1,48),
+    new T.MeshBasicMaterial({color:yellow,transparent:true,depthWrite:false,side:T.DoubleSide}));
+  ring.rotation.x=-PI/2;world.add(ring);
+  const focus=new T.Vector3(),eye=new T.Vector3();
+  const smooth=T.MathUtils.smoothstep;
+  // One instanced burst follows the second bounce and clears before the hold.
+  const ribbons=new T.InstancedMesh(shapes.cube,lit,72);
+  ribbons.frustumCulled=false;world.add(ribbons);
+  for(let i=0;i<ribbons.count;i++)
+    ribbons.setColorAt(i,new T.Color([yellow,'#5dfaff','#ff5993',white][i%4]!));
+  let finished=false;
   function draw(now:number){
     frame=0;
     const dt=last?Math.min(.05,(now-last)/1000):0;
     last=now;
-    const moving=!paused;
+    const moving=!paused&&!rally.ended;
     if(moving)clock+=dt*.71;
     const ease=reduced()?1:1-Math.exp(-dt*10);
     angle+=(aim-angle)*ease;tilt+=(goal-tilt)*ease;
@@ -313,63 +327,150 @@ export function mountCourt(stage:HTMLElement,index:number){
     const mix=zoom*zoom*(3-2*zoom),entry=(1-intro)**3;
     const orbit=.43+(.085*sin(clock*.78))+.18*(1-transition)**3-.45*entry;
     const a=orbit*(1-mix)-1.29*mix+angle*(1-.72*mix);
-    const radius=21.7-9.1*mix+entry*6;
+    const radius=22.4-9.8*mix+entry*6;
     camera.position.set(radius*sin(a),11.2-6.1*mix+tilt*(1-.65*mix)+entry*4,radius*cos(a));
-    path(clock);
+    rally.sample(point);
     look.set(mix*point.x*.12,.92+mix*.22,-.65+mix*(.65+point.z*.18));
     const traveling=tour.update(dt,camera,look);
     const p=tour.state.position;
+    if(reduced()||p>.04)skip();
+    if(!paused)trailer=Math.min(duration,trailer+dt);
+    const openingNow=trailer<duration;
+    if(introControl.hidden!==reduced())introControl.hidden=reduced();
+    const action=openingNow?'Skip intro →':'↻ Replay intro';
+    if(introControl.textContent!==action)introControl.textContent=action;
+    const reveal=smooth(trailer,2.09,3.17);
+    if(openingNow||skyline.style.opacity!=='1'){
+      skyline.style.opacity=String(reveal);
+      stage.style.setProperty('--studio',String(1-reveal));
+    }
+    stage.classList.toggle('introducing',openingNow);
+    rally.update(paused||trailer<duration-.88/.78?0:dt,p,reduced());
+    rally.sample(point);
     show.update(p,dt,clock,angle,tilt,reduced());
+    const victory=rally.celebrate;
+    const canReplay=rally.ended;
+    if(replay.disabled===canReplay)replay.disabled=!canReplay;
+    if(finished!==(victory>.45)){
+      finished=victory>.45;
+      finish.classList.toggle('hit',finished);
+      headline.textContent=finished?'Game won':'Match point';
+    }
+    if(!reduced()){
+      // Start at the server's shoulder, follow the serve and settle wide.
+      const opening=(1-smooth(rally.time,-.82,.84))*(1-smooth(p,0,.65));
+      const emphasis=rally.focus*(p<1?1-smooth(p,0,.8):smooth(p,10.25,10.85));
+      const weight=Math.max(opening,emphasis,victory);
+      if(weight>0){
+        const side=rally.smash%2===1?-1:1;
+        if(opening>0){
+          eye.set(-7,7.3,compact.matches?19:16.7);
+          focus.set(compact.matches?-1.1:-1.82,1.15,.45);
+        }else if(victory>0){
+          eye.set(-8*side,11.6,23);
+          focus.set(0,.9,-.6);
+        }else{
+          eye.set(-6*side,7,compact.matches?19:16.9);
+          focus.set(point.x*(compact.matches?.21:.4),1.38,point.z*.32);
+        }
+        // Interpolate distance separately so an orbit never cuts through the court.
+        const radius=T.MathUtils.lerp(camera.position.length(),eye.length(),weight);
+        camera.position.lerp(eye,weight).setLength(radius);
+        camera.lookAt(focus.lerp(look,1-weight));
+      }
+    }
+    if(p<1&&!reduced()){
+      waterfront.style.transform='translate3d('+(-angle*1.9)+'%,'+(-tilt*.9-p*4)+'%,0)';
+      skyline.style.transform='translate3d('+(-angle*2.6)+'%,'+(-tilt*.7-p*6)+'%,0)';
+      camera.rotateZ(-.048*(1-p)+.065*rally.impact);
+    }
     const orbitStrength=islands.update(p,clock,selected);
-    const amount=show.sceneState.court*(1-.48*orbitStrength)*(1-.7*sin(transition*PI));
     if(orbitStrength>0)camera.lookAt(look.lerp(center,orbitStrength));
-    world.visible=amount>.005;
-    world.scale.setScalar(Math.max(.001,amount));
+    show.opening(trailer,point,angle);
+    world.visible=show.sceneState.court>.005&&reveal>0;
+    world.scale.setScalar(Math.max(.001,(1-.48*orbitStrength)*(.84+.16*show.sceneState.court)));
+    world.position.y=-19*(1-reveal)-10*(1-show.sceneState.court)-2.4*sin(transition*PI);
     if(board&&world.visible)board.getObjectByName('crowd')!.position.y=.055*sin(clock*6);
     const doubles=T.MathUtils.smoothstep(p,3.06,3.55)*(1-T.MathUtils.smoothstep(p,8,9));
-    debris.rotation.y=.18*sin(clock*.28);
-    debris.position.y=.24*sin(clock*.8);
-    debris.position.y-=mix*12;
-    debris.visible=camera.position.lengthSq()>150;
-    const u=clock%1;
+    const burst=(rally.time-rally.smash-1.2)/1.35;
+    ribbons.visible=rally.winning&&burst>0&&burst<1;
+    if(ribbons.visible){
+      for(let i=0;i<ribbons.count;i++){
+        const s=i%2?1:-1, t=Math.max(0,burst-.09*(i%4)/3);
+        stamp.position.set(s*(6.9-t*(2+4*sin(i*13))),.4+t*(15+6*cos(i*9)-19*t),-3.35+t*(2+4*cos(i*7)));
+        stamp.scale.set(.09,.23,.025).multiplyScalar(1-smooth(burst,.62,1));
+        stamp.rotation.set(i+t*11,t*14,i+t*16);
+        stamp.updateMatrix();ribbons.setMatrixAt(i,stamp.matrix);
+      }
+      ribbons.instanceMatrix.needsUpdate=true;
+    }
+    const time=Math.min(rally.time,rally.smash+1.28);
+    const leg=Math.floor(time);
+    const u=time-leg;
+    const afterWinner=rally.winning&&time>=rally.smash+1;
+    ball.visible=tail.visible=shadow.visible=pulse.visible=!openingNow&&victory<.48;
+    ball.scale.setScalar(.39*(1-smooth(victory,0,.48)));
+    const bounce=u-landing;
+    ring.visible=time>=0&&!afterWinner&&leg!==rally.smash-1&&bounce>=0&&bounce<.18;
+    if(ring.visible){
+      rally.sample(ring.position,bounce).y=.082;
+      ring.scale.setScalar(.2+3.6*bounce);
+      ring.material.opacity=.86*(1-bounce/.18);
+    }
     if(world.visible){
       players.forEach(({root,arm,feet},i)=>{
-        const s=i%2===0?1:-1,t=(clock+i)%2;
-        root.visible=feet.visible=i<2||doubles>.01;
-        const size=i<2?1:Math.max(.01,doubles);
-        root.scale.setScalar(size);
-        feet.material.opacity=.29*size;
-        const swing=Math.max(0,1-Math.min(t,2-t)/.22)**2;
-        const step=sin(t*PI*4)*sin(t*PI);
-        root.position.set(-s*(5.82-.16*swing),.055+.055*step*step,s*(.64+1.08*cos(t*PI)));
+        const side=i%2===0?1:-1;
+        const lastHit=2*Math.round((time-i%2)/2)+i%2;
+        const offset=time-lastHit;
+        const winner=rally.smash===lastHit;
+        const miss=rally.winning&&lastHit>rally.smash;
+        const ready=smooth(offset,-.58,-.18)*(1-smooth(offset,.09,.56));
+        const load=smooth(offset,-.37,-.12)*(1-smooth(offset,-.12,0));
+        const follow=smooth(offset,0,.13)*(1-smooth(offset,.13,.44));
+        const step=sin(offset*PI*4)*(1-ready);
+        const size=i<2?1:doubles;
+        root.visible=feet.visible=size>.001;
         if(!root.visible)return;
-        if(i>=2)root.position.set(-s*3.65,.06,-s*(1.8+.5*sin(t*PI)));
-        feet.position.set(root.position.x+.09,.063,root.position.z);
-        root.rotation.y=i*PI-.32*(1-swing);
-        root.rotation.z=-swing*.035+.03*step;
-        arm.rotation.z=.19-.62*swing;
-        arm.rotation.y=(i?-.65:.55)*(1-swing);
+        root.scale.setScalar(size);
+        const jump=winner?.56*smooth(offset,-.24,0)*(1-smooth(offset,0,.23)):0;
+        const celebrate=rally.smash%2===i?victory:0;
+        const lateral=miss?1.5+smooth(offset,-.53,.16)*1.25:0;
+        root.position.set(-side*(6.13-.38*ready-.35*jump/.56-1.1*celebrate),.055+.07*step*step+jump+.48*sin(celebrate*PI),
+          side*(.35+1.16*ready)+lateral);
+        if(i>=2)root.position.set(-side*3.65,.06,-side*(1.8+.5*sin(time*PI)));
+        feet.position.set(root.position.x,.063,root.position.z);
+        feet.material.opacity=size*(.29-jump*.25);
+        root.rotation.y=i*PI-.32*(1-ready)+.32*load-.44*follow;
+        root.rotation.z=-.09*load+.11*follow+.03*step;
+        arm.rotation.z=.14+(winner?.11:-.50)*ready+(winner?.67:-.53)*load+
+          (winner?-.92:.57)*follow;
+        arm.rotation.y=.62*(1-ready)+.64*load-.76*follow;
+        root.rotation.y-=side*.92*celebrate;
+        arm.rotation.z+=.86*celebrate;
+        arm.rotation.y-=1.54*celebrate;
       });
-      ball.position.copy(path(clock));
-      pulse.position.copy(ball.position);
-      pulse.material.opacity=Math.max(0,1-u*7);
-      pulse.scale.setScalar(1.4+u*14);
+      ball.position.copy(point);
       shadow.position.set(point.x,.07,point.z);
+      shadow.visible=ball.visible&&Math.abs(point.z)<4.33;
+      pulse.position.copy(ball.position);
+      pulse.material.opacity=time<0||afterWinner?0:Math.max(0,1-u*8);
+      pulse.scale.setScalar(1.1+Math.min(u,.125)*15);
       for(let i=0;i<13;i++){
-        stamp.position.copy(path(clock-Math.min(u,(i+1)*.013)));
-        stamp.scale.setScalar(Math.min(1,u*40)*(.195-i*.013));
+        rally.sample(stamp.position,Math.min(u,(i+1)*.013));
+        stamp.scale.setScalar((time<0?0:1-victory)*Math.min(1,u*40)*(.195-i*.013));
         stamp.updateMatrix();tail.setMatrixAt(i,stamp.matrix);
       }
       tail.instanceMatrix.needsUpdate=true;
     }
-    renderer.render(scene,camera);
     if(moving&&dt>0){
       slow=dt>.025?slow+1:Math.max(0,slow-1);
       good=dt<.019?good+1:0;
       if(slow>24&&quality>.68){quality-=.16;slow=0;resize();}
       else if(good>360&&quality<1){quality=Math.min(1,quality+.16);good=0;resize();}
     }
-    if(show.sceneState.active||traveling||moving||zoom!==Number(inside)||transition<1||Math.abs(aim-angle)+Math.abs(goal-tilt)>.0005)wake();
+    // Changing the drawing buffer clears it, so render after any quality changes.
+    renderer.render(scene,camera);
+    if(show.sceneState.active||traveling||(!paused&&!rally.ended)||zoom!==Number(inside)||transition<1||Math.abs(aim-angle)+Math.abs(goal-tilt)>.0005)wake();
   }
   function wake(){
     if(!frame&&visible&&!document.hidden)frame=requestAnimationFrame(draw);
@@ -384,12 +485,12 @@ export function mountCourt(stage:HTMLElement,index:number){
     wake();
   }
   function select(id:number){
+    if(board)skip();
     selected=id;
-    if(!reduced()&&tour.state.position<.4&&!show.sceneState.launched()&&board)show.sceneState.fire();
     for(const board of boards.values())board.visible=false;
     if(!boards.has(id)){const board=arena(id);boards.set(id,board);world.add(board);}
     board=boards.get(id)!;board.visible=true;
-    transition=paused||reduced()?1:0;last=0;wake();
+    transition=paused||reduced()||boards.size===1?1:0;last=0;wake();
   }
   const pause=stage.querySelector<HTMLButtonElement>('.freeze')!;
   function sync(){
@@ -405,10 +506,10 @@ export function mountCourt(stage:HTMLElement,index:number){
   let down=0;
   canvas.onclick=e=>{
     if(Math.abs(e.clientX-down)>=6||reduced()||islands.select(e))return;
-    if(tour.state.position<.3)show.sceneState.fire();
+    if(tour.state.position<.3)fire();
     else if(tour.state.position<2.6)document.querySelector<HTMLButtonElement>('.demo')!.click();
     else if(tour.state.position>4.6&&tour.state.position<6.55)document.querySelector<HTMLButtonElement>('.preview')!.click();
-    else if(tour.state.position>10.6)document.querySelector<HTMLButtonElement>('.replay')!.click();
+    else if(tour.state.position>10.6&&rally.ended)replayFinal();
   };
   canvas.onpointerdown=e=>{down=e.clientX;drag=true;start=e.clientX-angle*stage.clientWidth/3;canvas.setPointerCapture(e.pointerId);};
   canvas.onpointermove=e=>{

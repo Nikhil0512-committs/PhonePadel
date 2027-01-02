@@ -14,17 +14,17 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
   const mobile=matchMedia('(max-width:980px)');
   const motion=matchMedia('(prefers-reduced-motion:reduce)');
   const route=curve([
-    [9,11,20],[-12,5,3],[-8.6,3.6,3.2], // setup, just behind the server
-    [-5,4.25,4.5],[3.4,10,17],              // fly along the net
-    [.45,2.28,2.9],[2.1,2.6,4.5],         // opposite player
+    [9,11,20],[-6,7,15],[-10,6,10], // setup, just behind the server
+    [-8,8,16],[3.4,10,20],              // fly along the net
+    [7,6,11],[9,7,12],         // opposite player
     [9,11,17],[10,13,20],
     [8,10,16],[-6,9,17],
-    [-10,4,3],[-11,4,2],                  // pull back for the final serve
+    [-6,9,21],[-5,8,21],                  // hold both baselines for match point
   ]);
   const gaze=curve([
     [0,1,-.65],[0,1.3,0],[.6,1.25,0],
     [1.9,1.43,0],[0,1,-.6],
-    [5.65,1.25,-.7],[5.65,1,-.65],
+    [2,1.25,-.7],[1,1,-.65],
     [0,1,-.5],[0,1,-.6],[0,1,0],[0,1,0],[0,1,0],[0,1,0],
   ]);
   const pos=new Vector3(),target=new Vector3();
@@ -46,7 +46,11 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
       stops.push(enter,Math.max(enter+1,y+box.height-vh*.88));
     }
     stops[12]=end;
-    stops[11]=Math.min(stops[11]!,end-1);
+    // A short chapter used to consume a full camera move in one pixel.
+    for(let k=11;k>0;k--){
+      const minimum=Math.min(vh*.18,end/24);
+      stops[k]=Math.min(stops[k]!,stops[k+1]!-minimum);
+    }
     frame.style.width=w+'px';frame.style.height=h+'px';
     dirty=false;painted=-1;
   }
@@ -74,7 +78,7 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
     while(i<11&&scroll>stops[i+1]!)i++;
     const t=clamp((scroll-stops[i]!)/Math.max(1,stops[i+1]!-stops[i]!));
     const lead=Math.min(scroll,stops[0]!);
-    const progress=(i+.5*t+.5*smooth(t))/12;
+    const progress=(i+smooth(t))/12;
     state.position=progress*12;
     const enter=smooth(clamp(progress*12));
     const small=mobile.matches;
@@ -86,8 +90,8 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
       // Sweep through the full window between chapters, returning to the
       // reading column at each stop without intercepting wheel or touch input.
       bar.style.setProperty("--tour",String(progress));
-      const scale=1+sweep*.42+enter*((small?Math.min(.3*vh/h,vw/w):Math.min(.535*vw/w,.82*vh/h))-1);
-      const x=left+(vw*(small?.5:.747)-w*scale/2-left)*enter-sweep*vw*.15;
+      const scale=1+sweep*.105+enter*((small?Math.min(.3*vh/h,vw/w):Math.min(.535*vw/w,.82*vh/h))-1);
+      const x=left+(vw*(small?.5:.747)-w*scale/2-left)*enter-sweep*vw*.03;
       const sy=(top-lead)*(1-enter)+(vh*(small?.16:.46)-h*scale/2)*enter;
       frame.style.transform='translate3d('+x+'px,'+sy+'px,0) scale('+scale+')';
       const active=enter<.87?-1:Math.min(5,Math.floor((i+t-.5)/2));
@@ -97,14 +101,14 @@ export function createTour(stage:HTMLElement,canvas:HTMLCanvasElement,wake:()=>v
       }
       frame.classList.toggle('away',enter>.83);
       frame.classList.toggle('map-view',state.position>6.6&&state.position<8.45);
-      frame.classList.toggle('sweeping',sweep>.05);
+
       canvas.tabIndex=enter>.83?-1:0;
     }
     route.getPoint(progress,pos);gaze.getPoint(progress,target);
     camera.position.lerp(pos,enter);
     camera.lookAt(look.lerp(target,enter));
     // Bank into the fly-through, level out before each reading stop.
-    if(sweep)camera.rotateZ(.084*sweep*Math.cos(i*Math.PI/2));
+    if(sweep)camera.rotateZ(.032*sweep*Math.cos(i*Math.PI/2));
     return scroll!==y;
   }
   return {update,state,pause:bar.querySelector('button')!};

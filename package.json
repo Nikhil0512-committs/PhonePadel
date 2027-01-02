@@ -18,6 +18,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource/anton": "^6.0.3",
     "express": "^5.1.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",

@@ -1,5 +1,8 @@
+import '@fontsource/anton/latin-400.css';
+import { paintSkyline } from './skyline.js';
 import { imageUrl } from '../media.js';
 import './home.css';
+import './stadium.css';
 import { GAME_CONFIG } from '../shared/config.js';
 import { unlockXP, reward } from '../shared/progression.js';
 import { capacity, passives } from '../shared/stamina.js';
@@ -23,12 +26,14 @@ app.innerHTML = `
 </header>
 <main>
   <section class="wrap hero">
+    <div class="skyline" aria-hidden="true"></div>
     <div class="pitch">
-      <div class="kicker"><i></i> 3D pickleball · In your browser</div>
-      <h1>Your phone.<br><em>Your paddle.</em></h1>
-      <p>Put the court on your big screen. Swing your phone to serve, slice and smash against friends or the AI.</p>
+      <div class="kicker"><i></i> Motion pickleball</div>
+      <h1><span>Your phone.</span><br><em>Your paddle.</em></h1>
+      <p>Pair your phone with your big screen. Swing to serve, slice and smash in a live game of pickleball.</p>
       <div class="actions">${play}<a href="#how">How to play ↓</a></div>
-      <small>No app download · Phone required to start</small>
+      <div class="hero-meta"><small>No app needed &nbsp; / &nbsp; 1–4 players</small>
+      <button class="intro-control" hidden>Skip intro →</button></div>
     </div>
     <figure>
       <div class="court"><img class="view" crossorigin="anonymous" src="${imageUrl(`/courts/tokyo.webp`)}" alt="Neon Tokyo pickleball court in PhonePadel" fetchpriority="high" width="1920" height="1320">
@@ -37,11 +42,11 @@ app.innerHTML = `
         <a href="#how">Setup</a><a href="#modes">Modes</a><a href="#players">Players</a><a href="#arenas">Arenas</a><a href="#faq">FAQ</a><a href="#finish">Play</a>
         <button aria-label="Pause rally">Ⅱ</button>
       </div>
-      <button class="launch">Serve now ↗</button>
+      <button class="launch">Smash ↗</button>
       <button class="fly" aria-pressed="false"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="4"/></svg><span>Courtside</span></button>
       <button class="freeze" aria-label="Pause rally">Ⅱ</button>
-      <span class="spin-hint"><svg aria-hidden="true" width="22" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 14C-3 12 0 4 12 4s15 8 5 10M19 10l-3 4 5 2"/></svg>Drag to rotate</span></div>
-      <figcaption><div aria-live="polite"><small>Featured court <span id="number">01 / 09</span></small><strong id="court-name">Neon Tokyo</strong></div>
+      <span class="spin-hint"><svg aria-hidden="true" width="22" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 14C-3 12 0 4 12 4s15 8 5 10M19 10l-3 4 5 2"/></svg>Drag to orbit</span></div>
+      <figcaption><div aria-live="polite"><small>Arena <span id="number">01 / 09</span></small><strong id="court-name">Neon Tokyo</strong></div>
         <button aria-label="Previous court" data-step="-1">←</button><button aria-label="Next court" data-step="1">→</button>
       </figcaption>
     </figure>
@@ -98,6 +103,7 @@ app.innerHTML = `
 </main>
 <footer class="wrap">${logo}${play}</footer>`;
 
+paintSkyline(app.querySelector<HTMLElement>('.skyline')!);
 let courtIndex=0;
 const stage=app.querySelector<HTMLElement>('.court')!;
 let selectCourt:((index:number)=>void)|undefined;
@@ -112,6 +118,7 @@ function chooseWorld(i:number){
     const key=courts[courtIndex]!;
     const name=GAME_CONFIG.themes[key].label;
     stage.dataset.arena=key;
+    app.querySelector<HTMLElement>('.skyline')!.style.setProperty('--hue',[0,43,65,-22,-109,-55,144,26,113][courtIndex]+'deg');
     selectCourt?.(courtIndex);
     const view=app.querySelector<HTMLImageElement>('.view')!;
     view.crossOrigin='anonymous'; view.src=imageUrl(`/courts/${key}.webp`);
